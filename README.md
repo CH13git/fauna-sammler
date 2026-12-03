@@ -5,15 +5,17 @@ Ort und Zeit im Darwin-Core-Format gespeichert, damit sie später an GBIF oder i
 
 Konzept (Spielregeln, Datenmodell, Technik): siehe Konzeptdokument im Claude-Projekt.
 
-## Stand (Version 0.2)
+## Stand (Version 0.3)
 - Foto aufnehmen oder aus der Mediathek übernehmen (importiert = halbe EP)
 - Artbestimmung mit BioCLIP (offline) gegen die ~4000 in Deutschland häufigsten Tierarten (GBIF), Sicherheit je Stufe (Art, Gattung, Familie, Ordnung, Klasse)
 - Apple Vision als Vorprüfung (Haustiere)
+- Fragenschlüssel (Gliederfüßer, Insektenordnungen, Käfer, Schmetterlinge, Amphibien) mit +50 % EP, danach Artauswahl aus BioCLIP innerhalb der Gruppe; auch nachträglich in der Detailansicht
+- Abzeichen im Profil
 - Name selbst eingeben oder korrigieren
 - Sammlung, Detailansicht mit Darwin-Core-Daten, Karte mit allen Sichtungen
 - Erfahrungspunkte und Level nach den Spielregeln aus dem Konzept
 
-Als Nächstes: Fragenschlüssel, Kämpfe.
+Als Nächstes: Kämpfe.
 
 ## Bauen und installieren
 Ohne Mac: siehe [INSTALL_WINDOWS.md](INSTALL_WINDOWS.md).

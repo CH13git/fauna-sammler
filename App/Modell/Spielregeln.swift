@@ -14,6 +14,7 @@ enum Spielregeln {
     }
 
     static let neueArtBonus = 100
+    static let schluesselBonus = 0.5
 
     struct Ergebnis {
         var ep: Int
@@ -25,7 +26,8 @@ enum Spielregeln {
                          haustier: Bool,
                          zeit: Date,
                          ort: CLLocation?,
-                         bestehende: [Sichtung]) -> Ergebnis {
+                         bestehende: [Sichtung],
+                         mitSchluessel: Bool = false) -> Ergebnis {
         if haustier {
             return Ergebnis(ep: 0, gruende: ["Haus- oder Zootier: gespeichert, aber ohne EP"])
         }
@@ -47,6 +49,11 @@ enum Spielregeln {
             ep += neueArtBonus
             gruende.append("Neue Art im Album: +\(neueArtBonus) EP")
         }
+        if mitSchluessel {
+            let bonus = Int((Double(ep) * schluesselBonus).rounded())
+            ep += bonus
+            gruende.append("Mit Fragenschlüssel bestimmt: +\(bonus) EP (+50 %)")
+        }
         if !ausKamera {
             ep = Int((Double(ep) / 2).rounded())
             gruende.append("Foto importiert: halbe EP")
@@ -57,6 +64,32 @@ enum Spielregeln {
     /// EP, die man für ein Level braucht: 100 × Level^1,5 (Level 1 = 0 EP).
     static func benoetigteEP(level: Int) -> Int {
         level <= 1 ? 0 : Int((100.0 * pow(Double(level), 1.5)).rounded())
+    }
+
+    /// Abzeichen: ab 5 bzw. 20 verschiedenen Tieren einer Gruppe.
+    struct Abzeichen: Identifiable {
+        var id: String { name }
+        let name: String
+        let symbol: String
+        let anzahl: Int
+        let stufe: Int  // 0 = noch nicht, 1 = Bronze (5), 2 = Gold (20)
+    }
+
+    static func abzeichen(_ sichtungen: [Sichtung]) -> [Abzeichen] {
+        let wild = sichtungen.filter { !$0.istHaustierOderZoo }
+        let gruppen: [(String, String, (Sichtung) -> Bool)] = [
+            ("Käferkenner", "ladybug", { $0.ordnung == "Coleoptera" }),
+            ("Falterfreund", "leaf", { $0.ordnung == "Lepidoptera" }),
+            ("Vogelkenner", "bird", { $0.klasse == "Aves" }),
+            ("Säugetier-Spurensucher", "pawprint", { $0.klasse == "Mammalia" }),
+            ("Amphibienretter", "drop", { $0.klasse == "Amphibia" }),
+            ("Spinnenforscher", "circle.hexagongrid", { $0.klasse == "Arachnida" }),
+            ("Insektensammler", "ant", { $0.klasse == "Insecta" }),
+        ]
+        return gruppen.map { name, symbol, passt in
+            let n = Set(wild.filter(passt).map(\.scientificName)).count
+            return Abzeichen(name: name, symbol: symbol, anzahl: n, stufe: n >= 20 ? 2 : (n >= 5 ? 1 : 0))
+        }
     }
 
     static func level(fuer ep: Int) -> Int {

@@ -93,29 +93,51 @@ final class BioCLIPErkenner {
         return exps.map { $0 / summe }
     }
 
+    private func taxon(_ a: Art, bis rang: Rang) -> Taxon {
+        var t = Taxon(wissenschaftlich: a.art, deutsch: a.deutsch ?? a.art, rang: rang, reich: a.reich, stamm: a.stamm)
+        if rang.tiefe >= Rang.klasse.tiefe { t.klasse = a.klasse }
+        if rang.tiefe >= Rang.ordnung.tiefe { t.ordnung = a.ordnung }
+        if rang.tiefe >= Rang.familie.tiefe { t.familie = a.familie }
+        if rang.tiefe >= Rang.gattung.tiefe { t.gattung = a.gattung }
+        switch rang {
+        case .art: break
+        case .gattung: t.wissenschaftlich = a.gattung
+        case .familie: t.wissenschaftlich = a.familie
+        case .ordnung, .unterordnung: t.wissenschaftlich = a.ordnung
+        case .klasse: t.wissenschaftlich = a.klasse
+        case .stamm: t.wissenschaftlich = a.stamm
+        case .reich: t.wissenschaftlich = a.reich
+        }
+        if rang != .art { t.deutsch = Taxonomie.deutscheNamen[t.wissenschaftlich] ?? t.wissenschaftlich }
+        return t
+    }
+
+    /// Arten innerhalb einer schon bestimmten Gruppe (z. B. nach dem Fragenschlüssel), nach
+    /// BioCLIP-Ähnlichkeit sortiert. Die Sicherheit ist auf die Gruppe umgerechnet.
+    func kandidaten(_ bild: UIImage, in gruppe: Taxon, anzahl: Int = 8) -> [Vorschlag] {
+        guard gruppe.rang != .art, let p = wahrscheinlichkeiten(bild) else { return [] }
+        func passt(_ a: Art) -> Bool {
+            switch gruppe.rang {
+            case .gattung: return a.gattung == gruppe.wissenschaftlich
+            case .familie: return a.familie == gruppe.wissenschaftlich
+            case .ordnung: return a.ordnung == gruppe.wissenschaftlich
+            case .unterordnung: return a.ordnung == gruppe.ordnung
+            case .klasse: return a.klasse == gruppe.wissenschaftlich
+            case .stamm: return a.stamm == gruppe.wissenschaftlich
+            case .reich, .art: return false
+            }
+        }
+        let indizes = arten.indices.filter { passt(arten[$0]) }
+        let summe = indizes.reduce(0.0) { $0 + p[$1] }
+        guard summe > 0 else { return [] }
+        return indizes.sorted { p[$0] > p[$1] }.prefix(anzahl).map { i in
+            Vorschlag(taxon: taxon(arten[i], bis: .art), sicherheit: p[i] / summe,
+                      quelle: "BioCLIP innerhalb \(gruppe.wissenschaftlich)", haustier: false)
+        }
+    }
+
     func erkenne(_ bild: UIImage) -> [Vorschlag] {
         guard let p = wahrscheinlichkeiten(bild) else { return [] }
-        let deutscheGruppen = Taxonomie.deutscheNamen
-
-        func taxon(_ a: Art, bis rang: Rang) -> Taxon {
-            var t = Taxon(wissenschaftlich: a.art, deutsch: a.deutsch ?? a.art, rang: rang, reich: a.reich, stamm: a.stamm)
-            if rang.tiefe >= Rang.klasse.tiefe { t.klasse = a.klasse }
-            if rang.tiefe >= Rang.ordnung.tiefe { t.ordnung = a.ordnung }
-            if rang.tiefe >= Rang.familie.tiefe { t.familie = a.familie }
-            if rang.tiefe >= Rang.gattung.tiefe { t.gattung = a.gattung }
-            switch rang {
-            case .art: break
-            case .gattung: t.wissenschaftlich = a.gattung
-            case .familie: t.wissenschaftlich = a.familie
-            case .ordnung, .unterordnung: t.wissenschaftlich = a.ordnung
-            case .klasse: t.wissenschaftlich = a.klasse
-            case .stamm: t.wissenschaftlich = a.stamm
-            case .reich: t.wissenschaftlich = a.reich
-            }
-            if rang != .art { t.deutsch = deutscheGruppen[t.wissenschaftlich] ?? t.wissenschaftlich }
-            return t
-        }
-
         let stufen: [(Rang, (Art) -> String)] = [
             (.art, { $0.art }), (.gattung, { $0.gattung }), (.familie, { $0.familie }),
             (.ordnung, { $0.ordnung }), (.klasse, { $0.klasse }),

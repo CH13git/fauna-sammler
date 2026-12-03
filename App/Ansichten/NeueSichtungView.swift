@@ -33,6 +33,12 @@ struct NeueSichtungView: View {
 
     @State private var gespeichert: Spielregeln.Ergebnis?
 
+    @State private var schluesselOffen = false
+    @State private var schluesselTaxon: Taxon?
+    @State private var schluesselWeg = ""
+
+    private var mitSchluessel: Bool { schluesselTaxon != nil && !eigeneEingabe }
+
     private var taxon: Taxon? {
         if eigeneEingabe {
             let wiss = eigenerWissName.trimmingCharacters(in: .whitespaces)
@@ -47,13 +53,13 @@ struct NeueSichtungView: View {
             if eigenerRang == .art { t.gattung = t.wissenschaftlich.split(separator: " ").first.map(String.init) ?? t.gattung }
             return t
         }
-        return gewaehlt?.taxon
+        return schluesselTaxon ?? gewaehlt?.taxon
     }
 
     private var vorschau: Spielregeln.Ergebnis? {
         guard let taxon else { return nil }
         return Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
-                                    zeit: zeit, ort: ort, bestehende: bestehende)
+                                    zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel)
     }
 
     var body: some View {
@@ -62,6 +68,7 @@ struct NeueSichtungView: View {
                 fotoBereich
                 if bild != nil {
                     erkennungsBereich
+                    schluesselBereich
                     eigeneEingabeBereich
                     fundBereich
                     if let v = vorschau {
@@ -91,6 +98,15 @@ struct NeueSichtungView: View {
                     }
                 }
                 .ignoresSafeArea()
+            }
+            .sheet(isPresented: $schluesselOffen) {
+                if let basis = gewaehlt?.taxon, let start = Schluessel.start(fuer: basis) {
+                    SchluesselView(start: start, bild: bild) { t, weg in
+                        schluesselTaxon = t
+                        schluesselWeg = weg
+                        eigeneEingabe = false
+                    }
+                }
             }
             .onChange(of: mediathekAuswahl) { _, neu in
                 guard let neu else { return }
@@ -154,6 +170,7 @@ struct NeueSichtungView: View {
                         gewaehlt = v
                         haustier = v.haustier
                         eigeneEingabe = false
+                        schluesselTaxon = nil
                     } label: {
                         HStack {
                             VStack(alignment: .leading) {
@@ -163,7 +180,7 @@ struct NeueSichtungView: View {
                             }
                             Spacer()
                             Text("\(Int((v.sicherheit * 100).rounded())) %").foregroundStyle(.secondary)
-                            if gewaehlt?.id == v.id && !eigeneEingabe {
+                            if gewaehlt?.id == v.id && !eigeneEingabe && schluesselTaxon == nil {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                             }
                         }
@@ -185,6 +202,33 @@ struct NeueSichtungView: View {
                 Text("BioCLIP vergleicht dein Foto mit den in Deutschland häufigsten Tierarten. Vorausgewählt ist die genaueste Stufe mit mindestens 70 % Sicherheit.")
             } else {
                 Text("Ohne BioCLIP erkennt diese Version meist nur Tiergruppen.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var schluesselBereich: some View {
+        if let basis = gewaehlt?.taxon, !haustier, basis.rang != .art, Schluessel.start(fuer: basis) != nil {
+            Section {
+                if let t = schluesselTaxon, !eigeneEingabe {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("\(t.deutsch) (\(t.rang.deutsch))", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                        Text(t.wissenschaftlich).font(.caption).italic().foregroundStyle(.secondary)
+                    }
+                    Button("Nochmal mit Fragen bestimmen") { schluesselOffen = true }
+                    Button("Fragen-Ergebnis verwerfen", role: .destructive) { schluesselTaxon = nil }
+                } else {
+                    Button {
+                        schluesselOffen = true
+                    } label: {
+                        Label("Genauer bestimmen mit Fragen (+50 % EP)", systemImage: "questionmark.bubble.fill")
+                    }
+                }
+            } header: {
+                Text("Genauer bestimmen")
+            } footer: {
+                Text("Die Fotoerkennung ist nur bis \(basis.rang.deutsch) sicher. Mit ein paar Fragen zu Merkmalen kommst du weiter.")
             }
         }
     }
@@ -221,6 +265,7 @@ struct NeueSichtungView: View {
         self.ort = ort
         ergebnis = nil
         gewaehlt = nil
+        schluesselTaxon = nil
         erkennt = true
         Task {
             let e = await Erkennung.erkenne(neu)
@@ -234,7 +279,7 @@ struct NeueSichtungView: View {
     private func speichern() {
         guard let bild, let taxon else { return }
         let ep = Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
-                                      zeit: zeit, ort: ort, bestehende: bestehende)
+                                      zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel)
         let id = UUID().uuidString.lowercased()
         let datei = FotoAblage.speichere(bild, name: id)
 
@@ -245,6 +290,7 @@ struct NeueSichtungView: View {
             weg.append("Selbst bestimmt")
             if let g = gewaehlt { weg.append("Vorschlag war: \(g.taxon.wissenschaftlich)") }
         }
+        if mitSchluessel { weg.append("Fragenschlüssel: \(schluesselWeg)") }
         if !ausKamera { weg.append("Foto importiert") }
 
         let s = Sichtung(taxon: taxon,

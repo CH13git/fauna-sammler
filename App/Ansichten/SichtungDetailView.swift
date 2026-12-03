@@ -1,8 +1,27 @@
 import SwiftUI
+import SwiftData
 import MapKit
+import CoreLocation
 
 struct SichtungDetailView: View {
     let sichtung: Sichtung
+
+    @Environment(\.modelContext) private var kontext
+    @Query private var alle: [Sichtung]
+    @State private var schluesselOffen = false
+    @State private var neueEP: Spielregeln.Ergebnis?
+
+    private var taxon: Taxon {
+        Taxon(wissenschaftlich: sichtung.scientificName, deutsch: sichtung.vernacularName, rang: sichtung.rang,
+              reich: sichtung.reich, stamm: sichtung.stamm, klasse: sichtung.klasse, ordnung: sichtung.ordnung,
+              familie: sichtung.familie, gattung: sichtung.gattung)
+    }
+
+    private var schluesselStart: String? {
+        guard !sichtung.istHaustierOderZoo, sichtung.rang != .art,
+              !sichtung.identificationRemarks.contains("Fragenschlüssel") else { return nil }
+        return Schluessel.start(fuer: taxon)
+    }
 
     var body: some View {
         List {
@@ -25,11 +44,12 @@ struct SichtungDetailView: View {
                 if let f = sichtung.familie { LabeledContent("Familie", value: f) }
                 if let g = sichtung.gattung { LabeledContent("Gattung", value: g) }
                 Text(sichtung.identificationRemarks).font(.caption).foregroundStyle(.secondary)
-                if sichtung.rang != .art && !sichtung.istHaustierOderZoo {
-                    Label("Genauere Bestimmung per Fragen kommt in einer der nächsten Versionen (mit EP-Bonus).",
-                          systemImage: "questionmark.bubble")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                if schluesselStart != nil {
+                    Button {
+                        schluesselOffen = true
+                    } label: {
+                        Label("Genauer bestimmen mit Fragen (+50 % EP)", systemImage: "questionmark.bubble.fill")
+                    }
                 }
             }
 
@@ -69,5 +89,41 @@ struct SichtungDetailView: View {
         }
         .navigationTitle(sichtung.vernacularName)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $schluesselOffen) {
+            if let start = schluesselStart {
+                SchluesselView(start: start, bild: FotoAblage.lade(sichtung.associatedMedia)) { t, weg in
+                    uebernehme(t, weg: weg)
+                }
+            }
+        }
+        .alert("Neu bestimmt", isPresented: Binding(get: { neueEP != nil }, set: { if !$0 { neueEP = nil } })) {
+            Button("OK") { neueEP = nil }
+        } message: {
+            Text(neueEP.map { "Jetzt \($0.ep) EP für diese Sichtung\n" + $0.gruende.joined(separator: "\n") } ?? "")
+        }
+    }
+
+    private func uebernehme(_ t: Taxon, weg: String) {
+        let s = sichtung
+        let ort: CLLocation? = {
+            guard let b = s.decimalLatitude, let l = s.decimalLongitude else { return nil }
+            return CLLocation(latitude: b, longitude: l)
+        }()
+        let andere = alle.filter { $0.occurrenceID != s.occurrenceID }
+        let ep = Spielregeln.berechne(taxon: t, ausKamera: s.ausAppKamera, haustier: false,
+                                      zeit: s.eventDate, ort: ort, bestehende: andere, mitSchluessel: true)
+        s.scientificName = t.wissenschaftlich
+        s.vernacularName = t.deutsch
+        s.taxonRank = t.rang.rawValue
+        s.reich = t.reich
+        s.stamm = t.stamm
+        s.klasse = t.klasse
+        s.ordnung = t.ordnung
+        s.familie = t.familie
+        s.gattung = t.gattung
+        s.identificationRemarks += "; nachträglich Fragenschlüssel: \(weg)"
+        s.erfahrungspunkte = ep.ep
+        try? kontext.save()
+        neueEP = ep
     }
 }

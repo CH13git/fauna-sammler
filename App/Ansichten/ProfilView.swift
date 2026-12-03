@@ -42,6 +42,23 @@ struct ProfilView: View {
                     LabeledContent("Davon bis zur Art bestimmt", value: String(arten))
                 }
 
+                Section("Abzeichen") {
+                    ForEach(Spielregeln.abzeichen(sichtungen)) { z in
+                        HStack {
+                            Image(systemName: z.symbol)
+                                .frame(width: 28)
+                                .foregroundStyle(z.stufe == 2 ? .yellow : (z.stufe == 1 ? .orange : .secondary))
+                            VStack(alignment: .leading) {
+                                Text(z.name).foregroundStyle(z.stufe > 0 ? .primary : .secondary)
+                                Text(z.stufe == 2 ? "Gold" : (z.stufe == 1 ? "Bronze, Gold ab 20" : "ab 5 verschiedenen"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(z.anzahl)").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
                 if !nachKlasse.isEmpty {
                     Section("Nach Tiergruppe") {
                         ForEach(nachKlasse, id: \.0) { eintrag in
@@ -53,6 +70,7 @@ struct ProfilView: View {
                 Section("So gibt es EP") {
                     Text("Art 50 · Gattung 35 · Familie 20 · Ordnung 10 · gröber 5")
                     Text("Neue Art im Album: +100")
+                    Text("Mit Fragenschlüssel bestimmt: +50 %")
                     Text("Importierte Fotos: halbe EP. Haus- und Zootiere: keine EP.")
                 }
                 .font(.footnote)

@@ -37,7 +37,7 @@ final class AppleVisionErkenner {
                     fortsetzung.resume(returning: ErkennungsErgebnis(vorschlaege: [], rohLabels: [], bester: nil))
                     return
                 }
-                let beobachtungen = (anfrage.results as? [VNClassificationObservation]) ?? []
+                let beobachtungen = anfrage.results ?? []
                 let sortiert = beobachtungen
                     .filter { $0.confidence >= 0.05 }
                     .sorted { $0.confidence > $1.confidence }
