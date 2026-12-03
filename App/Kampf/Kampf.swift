@@ -105,7 +105,7 @@ final class Kampf: ObservableObject {
     }
 
     /// Ungefähre Nacht in Deutschland nach Monat (Sonnenauf- und -untergang).
-    static func istNacht(_ datum: Date = Date()) -> Bool {
+    nonisolated static func istNacht(_ datum: Date = Date()) -> Bool {
         let cal = Calendar.current
         let monat = cal.component(.month, from: datum)
         let stunde = cal.component(.hour, from: datum)
