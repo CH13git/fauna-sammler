@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 GBIF = "https://api.gbif.org/v1"
 
 
-def hole(url, versuche=4):
+def hole(url, versuche=8):
     for i in range(versuche):
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
@@ -31,13 +31,24 @@ def hole(url, versuche=4):
                 return None
             if i == versuche - 1:
                 raise
+            # 429 = zu viele Anfragen: länger warten (Retry-After beachten)
+            warte = int(e.headers.get("Retry-After", 0) or 0) if e.code == 429 else 0
+            time.sleep(max(warte, 5 * (i + 1) if e.code == 429 else 2 * (i + 1)))
         except Exception:  # noqa: BLE001
             if i == versuche - 1:
                 raise
-        time.sleep(2 * (i + 1))
+            time.sleep(2 * (i + 1))
 
 
 def eine(key):
+    try:
+        return _eine(key)
+    except Exception as e:  # noqa: BLE001  einzelne Fehler nicht den ganzen Lauf abbrechen lassen
+        print("Fehler bei", key, e, flush=True)
+        return key, {"monate": [0] * 12, "stadien": {}, "iucn": None, "bild": None}
+
+
+def _eine(key):
     q = urllib.parse.urlencode([
         ("country", "DE"), ("speciesKey", key), ("limit", 0),
         ("facet", "month"), ("facet", "lifeStage"), ("facetLimit", 20),
@@ -81,7 +92,7 @@ def eine(key):
 
 def main():
     arten = json.load(open(sys.argv[1], encoding="utf-8"))["arten"]
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(3) as pool:
         daten = dict(pool.map(eine, [a["key"] for a in arten]))
 
     # Seltenheit: nach Funden sortiert in fünf gleich große Gruppen (häufigste = 1 Stern).
@@ -92,6 +103,8 @@ def main():
     json.dump({str(k): v for k, v in daten.items()}, open("artdaten.json", "w", encoding="utf-8"), ensure_ascii=False)
     mit_bild = sum(1 for v in daten.values() if v["bild"])
     gefaehrdet = sum(1 for v in daten.values() if v["iucn"] in ("VU", "EN", "CR"))
+    fehler = sum(1 for v in daten.values() if not any(v["monate"]))
+    print(f"Ohne Monatsdaten (Fehler oder keine Funde): {fehler}", flush=True)
     print(f"Fertig: {len(daten)} Arten, {mit_bild} mit Bild, {gefaehrdet} weltweit gefährdet", flush=True)
 
 

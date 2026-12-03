@@ -34,7 +34,7 @@ jobs:
             python3 .github/scripts/annotate.py "Artdaten" "$LOG.err" 3
             exit 1
           }
-          { grep Fertig "$LOG"; du -sh artdaten.json; } > "$LOG.ok"
+          { grep -E "Fertig|Ohne" "$LOG"; du -sh artdaten.json; } > "$LOG.ok"
           python3 .github/scripts/annotate.py "Artdaten fertig" "$LOG.ok" 1 | sed 's/::error/::notice/'
 
       - name: Als Release ablegen

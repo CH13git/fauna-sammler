@@ -10,6 +10,9 @@ struct SichtungDetailView: View {
     @Query private var alle: [Sichtung]
     @State private var schluesselOffen = false
     @State private var neueEP: Spielregeln.Ergebnis?
+    @State private var pruefungOffen = false
+
+    private var geprueft: Bool { sichtung.identificationVerificationStatus == "verifiedByObserver" }
 
     private var taxon: Taxon {
         Taxon(wissenschaftlich: sichtung.scientificName, deutsch: sichtung.vernacularName, rang: sichtung.rang,
@@ -44,6 +47,24 @@ struct SichtungDetailView: View {
                 if let f = sichtung.familie { LabeledContent("Familie", value: f) }
                 if let g = sichtung.gattung { LabeledContent("Gattung", value: g) }
                 Text(sichtung.identificationRemarks).font(.caption).foregroundStyle(.secondary)
+                if geprueft {
+                    Label("Von dir als sicher bestimmt markiert", systemImage: "checkmark.seal.fill")
+                        .foregroundStyle(.green)
+                } else if sichtung.rang == .art && !sichtung.istHaustierOderZoo {
+                    Button {
+                        pruefungOffen = true
+                    } label: {
+                        Label("Expertenprüfung: als sicher bestimmt markieren (+\(Spielregeln.pruefungBonus) EP)",
+                              systemImage: "checkmark.seal")
+                    }
+                }
+                if let e = ArtenKatalog.geteilt.eintrag(fuer: sichtung.scientificName) {
+                    NavigationLink {
+                        ArtDetailView(eintrag: e)
+                    } label: {
+                        Label("Im Lexikon: \(e.nummer)", systemImage: "book.closed")
+                    }
+                }
                 if schluesselStart != nil {
                     Button {
                         schluesselOffen = true
@@ -95,6 +116,16 @@ struct SichtungDetailView: View {
                     uebernehme(t, weg: weg)
                 }
             }
+        }
+        .confirmationDialog("Sicher bestimmt?", isPresented: $pruefungOffen, titleVisibility: .visible) {
+            Button("Ja, die Merkmale passen sicher") {
+                sichtung.identificationVerificationStatus = "verifiedByObserver"
+                sichtung.identificationRemarks += "; Expertenprüfung durch Beobachter"
+                sichtung.erfahrungspunkte += Spielregeln.pruefungBonus
+                try? kontext.save()
+            }
+        } message: {
+            Text("Markiere nur, wenn du die Art an Merkmalen auf dem Foto sicher erkennst und sie mit einer Bestimmungshilfe verglichen hast. Nur solche Sichtungen gehen später als geprüft an GBIF oder iNaturalist.")
         }
         .alert("Neu bestimmt", isPresented: Binding(get: { neueEP != nil }, set: { if !$0 { neueEP = nil } })) {
             Button("OK") { neueEP = nil }

@@ -3,8 +3,11 @@ import SwiftData
 
 struct ProfilView: View {
     @Query private var sichtungen: [Sichtung]
+    @Query private var boni: [Bonus]
 
-    private var gesamtEP: Int { sichtungen.reduce(0) { $0 + $1.erfahrungspunkte } }
+    private var gesamtEP: Int {
+        sichtungen.reduce(0) { $0 + $1.erfahrungspunkte } + boni.reduce(0) { $0 + $1.ep }
+    }
     private var wild: [Sichtung] { sichtungen.filter { !$0.istHaustierOderZoo } }
     private var arten: Int { Set(wild.filter { $0.rang == .art }.map(\.scientificName)).count }
     private var eintraege: Int { Set(wild.map(\.scientificName)).count }
@@ -47,7 +50,7 @@ struct ProfilView: View {
                         HStack {
                             Image(systemName: z.symbol)
                                 .frame(width: 28)
-                                .foregroundStyle(z.stufe == 2 ? .yellow : (z.stufe == 1 ? .orange : .secondary))
+                                .foregroundStyle(z.stufe == 2 ? Color.yellow : (z.stufe == 1 ? Color.orange : Color.secondary))
                             VStack(alignment: .leading) {
                                 Text(z.name).foregroundStyle(z.stufe > 0 ? .primary : .secondary)
                                 Text(z.stufe == 2 ? "Gold" : (z.stufe == 1 ? "Bronze, Gold ab 20" : "ab 5 verschiedenen"))
@@ -71,6 +74,9 @@ struct ProfilView: View {
                     Text("Art 50 · Gattung 35 · Familie 20 · Ordnung 10 · gröber 5")
                     Text("Neue Art im Album: +100")
                     Text("Mit Fragenschlüssel bestimmt: +50 %")
+                    Text("Seltenheit: ★★ ×1,25 · ★★★ ×1,5 · ★★★★ ×2 · ★★★★★ ×3")
+                    Text("Neue Entwicklungsstufe: +50 · ganze Kette: +200")
+                    Text("Expertenprüfung: +20 · Wochenaufgaben: 60 bis 150")
                     Text("Importierte Fotos: halbe EP. Haus- und Zootiere: keine EP.")
                 }
                 .font(.footnote)

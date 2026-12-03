@@ -15,6 +15,19 @@ enum Spielregeln {
 
     static let neueArtBonus = 100
     static let schluesselBonus = 0.5
+    static let neueStufeBonus = 50
+    static let ketteBonus = 200
+    static let pruefungBonus = 20
+
+    static func seltenheitsFaktor(_ sterne: Int) -> Double {
+        switch sterne {
+        case ...1: return 1
+        case 2: return 1.25
+        case 3: return 1.5
+        case 4: return 2
+        default: return 3
+        }
+    }
 
     struct Ergebnis {
         var ep: Int
@@ -27,7 +40,9 @@ enum Spielregeln {
                          zeit: Date,
                          ort: CLLocation?,
                          bestehende: [Sichtung],
-                         mitSchluessel: Bool = false) -> Ergebnis {
+                         mitSchluessel: Bool = false,
+                         stadium: Lebensstadium = .erwachsen,
+                         sterne: Int? = nil) -> Ergebnis {
         if haustier {
             return Ergebnis(ep: 0, gruende: ["Haus- oder Zootier: gespeichert, aber ohne EP"])
         }
@@ -35,6 +50,7 @@ enum Spielregeln {
 
         // Gleiches Taxon am gleichen Ort innerhalb einer Stunde bringt keine neuen EP.
         let doppelt = gleiche.contains { s in
+            guard (s.lifeStage ?? Lebensstadium.erwachsen.rawValue) == stadium.rawValue else { return false }
             guard abs(s.eventDate.timeIntervalSince(zeit)) < 3600 else { return false }
             guard let ort, let b = s.decimalLatitude, let l = s.decimalLongitude else { return true }
             return CLLocation(latitude: b, longitude: l).distance(from: ort) < 200
@@ -48,6 +64,16 @@ enum Spielregeln {
         if taxon.rang == .art && gleiche.isEmpty {
             ep += neueArtBonus
             gruende.append("Neue Art im Album: +\(neueArtBonus) EP")
+        } else if taxon.rang == .art,
+                  !gleiche.contains(where: { ($0.lifeStage ?? Lebensstadium.erwachsen.rawValue) == stadium.rawValue }) {
+            ep += neueStufeBonus
+            gruende.append("Neue Entwicklungsstufe: +\(neueStufeBonus) EP")
+        }
+        if taxon.rang == .art, let sterne, sterne > 1 {
+            let faktor = seltenheitsFaktor(sterne)
+            let vorher = ep
+            ep = Int((Double(ep) * faktor).rounded())
+            gruende.append("Seltenheit \(String(repeating: "★", count: sterne)): ×\(faktor.formatted()) (+\(ep - vorher) EP)")
         }
         if mitSchluessel {
             let bonus = Int((Double(ep) * schluesselBonus).rounded())

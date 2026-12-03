@@ -77,6 +77,9 @@ struct SichtungZeile: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            if sichtung.identificationVerificationStatus == "verifiedByObserver" {
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+            }
             if sichtung.istHaustierOderZoo {
                 Image(systemName: "house").foregroundStyle(.secondary)
             } else {

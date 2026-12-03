@@ -29,6 +29,7 @@ struct NeueSichtungView: View {
 
     @State private var haustier = false
     @State private var anzahl = 1
+    @State private var stadium: Lebensstadium = .erwachsen
     @State private var notiz = ""
 
     @State private var gespeichert: Spielregeln.Ergebnis?
@@ -59,7 +60,8 @@ struct NeueSichtungView: View {
     private var vorschau: Spielregeln.Ergebnis? {
         guard let taxon else { return nil }
         return Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
-                                    zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel)
+                                    zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel,
+                                    stadium: stadium, sterne: katalogEintrag(taxon)?.sterne)
     }
 
     var body: some View {
@@ -251,6 +253,18 @@ struct NeueSichtungView: View {
     private var fundBereich: some View {
         Section("Fund") {
             Stepper("Anzahl: \(anzahl)", value: $anzahl, in: 1...999)
+            Picker("Entwicklungsstufe", selection: $stadium) {
+                ForEach(Lebensstadium.allCases) { st in
+                    Text(st.name(ordnung: taxon?.ordnung, klasse: taxon?.klasse)).tag(st)
+                }
+            }
+            if let t = taxon, let e = katalogEintrag(t) {
+                LabeledContent("Lexikon", value: "\(e.nummer) · \(String(repeating: "★", count: e.sterne))")
+                if let g = e.gefaehrdung, g.warnt {
+                    Label(g.text + " (IUCN). Bitte nicht stören!", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+            }
             Toggle("Haus- oder Zootier", isOn: $haustier)
             TextField("Notiz (z. B. am Waldrand unter Totholz)", text: $notiz, axis: .vertical)
         }
@@ -279,7 +293,8 @@ struct NeueSichtungView: View {
     private func speichern() {
         guard let bild, let taxon else { return }
         let ep = Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
-                                      zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel)
+                                      zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel,
+                                    stadium: stadium, sterne: katalogEintrag(taxon)?.sterne)
         let id = UUID().uuidString.lowercased()
         let datei = FotoAblage.speichere(bild, name: id)
 
@@ -306,10 +321,31 @@ struct NeueSichtungView: View {
                          ausAppKamera: ausKamera,
                          istHaustierOderZoo: haustier,
                          occurrenceID: "urn:uuid:" + id)
+        s.lifeStage = stadium.rawValue
         kontext.insert(s)
         try? kontext.save()
+        var gesamt = ep
+        if let e = katalogEintrag(taxon), !haustier {
+            let kette = Lebensstadium.kette(e)
+            let gesammelt = Set((bestehende + [s]).filter { $0.scientificName == e.art }
+                .map { $0.lifeStage ?? Lebensstadium.erwachsen.rawValue })
+            let kennung = "kette-\(e.key)"
+            let schonVergeben = (try? kontext.fetchCount(FetchDescriptor<Bonus>(predicate: #Predicate { $0.kennung == kennung }))) ?? 0 > 0
+            if kette.count >= 2, !schonVergeben, kette.allSatisfy({ gesammelt.contains($0.rawValue) }) {
+                let b = Bonus(kennung: kennung, grund: "Entwicklungskette vollständig: \(e.name)", ep: Spielregeln.ketteBonus)
+                kontext.insert(b)
+                try? kontext.save()
+                gesamt.ep += b.ep
+                gesamt.gruende.append("Ganze Entwicklungskette gesammelt: +\(b.ep) EP")
+            }
+        }
         laendercode(fuer: s)
-        gespeichert = ep
+        gespeichert = gesamt
+    }
+
+    private func katalogEintrag(_ t: Taxon?) -> ArtEintrag? {
+        guard let t, t.rang == .art else { return nil }
+        return ArtenKatalog.geteilt.eintrag(fuer: t.wissenschaftlich)
     }
 
     /// Ermittelt den Ländercode (z. B. DE) aus dem Standort, sobald Netz da ist.
