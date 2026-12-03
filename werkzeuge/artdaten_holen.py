@@ -9,6 +9,7 @@ Ausgabe:  artdaten.json  {"<gbif key>": {...}}
   bild     ein frei lizenziertes Beispielfoto (CC0 oder CC BY) mit Urheber und Lizenz
 """
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -45,7 +46,7 @@ def eine(key):
         return _eine(key)
     except Exception as e:  # noqa: BLE001  einzelne Fehler nicht den ganzen Lauf abbrechen lassen
         print("Fehler bei", key, e, flush=True)
-        return key, {"monate": [0] * 12, "stadien": {}, "iucn": None, "bild": None}
+        return key, {"ok": False}
 
 
 def _eine(key):
@@ -90,22 +91,42 @@ def _eine(key):
     return key, {"monate": monate, "stadien": stadien, "iucn": iucn.get("code"), "bild": bild}
 
 
-def main():
-    arten = json.load(open(sys.argv[1], encoding="utf-8"))["arten"]
-    with ThreadPoolExecutor(3) as pool:
-        daten = dict(pool.map(eine, [a["key"] for a in arten]))
-
+def speichern(daten, arten):
     # Seltenheit: nach Funden sortiert in fünf gleich große Gruppen (häufigste = 1 Stern).
     nach_funden = sorted(arten, key=lambda a: -a["funde_de"])
     for i, a in enumerate(nach_funden):
-        daten[a["key"]]["sterne"] = 1 + (5 * i) // len(nach_funden)
+        if str(a["key"]) in daten:
+            daten[str(a["key"])]["sterne"] = 1 + (5 * i) // len(nach_funden)
+    tmp = "artdaten.json.tmp"
+    json.dump(daten, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+    os.replace(tmp, "artdaten.json")
 
-    json.dump({str(k): v for k, v in daten.items()}, open("artdaten.json", "w", encoding="utf-8"), ensure_ascii=False)
-    mit_bild = sum(1 for v in daten.values() if v["bild"])
-    gefaehrdet = sum(1 for v in daten.values() if v["iucn"] in ("VU", "EN", "CR"))
-    fehler = sum(1 for v in daten.values() if not any(v["monate"]))
-    print(f"Ohne Monatsdaten (Fehler oder keine Funde): {fehler}", flush=True)
-    print(f"Fertig: {len(daten)} Arten, {mit_bild} mit Bild, {gefaehrdet} weltweit gefährdet", flush=True)
+
+def main():
+    arten = json.load(open(sys.argv[1], encoding="utf-8"))["arten"]
+    # Fortsetzen: schon geholte Arten (aus einem früheren Lauf) überspringen.
+    daten = {}
+    if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
+        try:
+            daten = json.load(open(sys.argv[2], encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            daten = {}
+    daten = {k: v for k, v in daten.items() if v.get("ok", True) and "monate" in v}
+    offen = [a["key"] for a in arten if str(a["key"]) not in daten]
+    print(f"Schon vorhanden: {len(daten)}, offen: {len(offen)}", flush=True)
+
+    with ThreadPoolExecutor(3) as pool:
+        for n, (key, wert) in enumerate(pool.map(eine, offen), 1):
+            if wert.get("ok", True):
+                daten[str(key)] = wert
+            if n % 200 == 0:
+                speichern(daten, arten)
+                print(f"{n}/{len(offen)} geholt", flush=True)
+    speichern(daten, arten)
+
+    mit_bild = sum(1 for v in daten.values() if v.get("bild"))
+    gefaehrdet = sum(1 for v in daten.values() if v.get("iucn") in ("VU", "EN", "CR"))
+    print(f"Fertig: {len(daten)} von {len(arten)} Arten, {mit_bild} mit Bild, {gefaehrdet} weltweit gefährdet", flush=True)
 
 
 if __name__ == "__main__":

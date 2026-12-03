@@ -16,31 +16,37 @@ permissions:
 jobs:
   holen:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
 
       - name: Artenliste aus dem BioCLIP-Release holen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download bioclip-v1 --repo "$GITHUB_REPOSITORY" -p arten.json -D "$RUNNER_TEMP"
+        run: |
+          gh release download bioclip-v1 --repo "$GITHUB_REPOSITORY" -p arten.json -D "$RUNNER_TEMP"
+          # Teilergebnis eines früheren Laufs zum Fortsetzen (falls vorhanden)
+          gh release download artdaten-v1 --repo "$GITHUB_REPOSITORY" -p artdaten.json -D "$RUNNER_TEMP/alt" || true
 
       - name: Daten von GBIF holen
+        timeout-minutes: 320
         shell: bash
         run: |
           LOG="$RUNNER_TEMP/artdaten.log"
-          python3 werkzeuge/artdaten_holen.py "$RUNNER_TEMP/arten.json" > "$LOG" 2>&1 || {
+          python3 werkzeuge/artdaten_holen.py "$RUNNER_TEMP/arten.json" "$RUNNER_TEMP/alt/artdaten.json" > "$LOG" 2>&1 || {
             tail -n 40 "$LOG" > "$LOG.err"
             python3 .github/scripts/annotate.py "Artdaten" "$LOG.err" 3
             exit 1
           }
-          { grep -E "Fertig|Ohne" "$LOG"; du -sh artdaten.json; } > "$LOG.ok"
+          { grep -E "Fertig|Schon" "$LOG"; du -sh artdaten.json; } > "$LOG.ok"
           python3 .github/scripts/annotate.py "Artdaten fertig" "$LOG.ok" 1 | sed 's/::error/::notice/'
 
-      - name: Als Release ablegen
+      - name: Als Release ablegen (auch Teilergebnis, damit der nächste Lauf fortsetzt)
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          [ -s artdaten.json ] || { echo "::warning::Keine Daten"; exit 0; }
           gh release delete artdaten-v1 --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
           gh release create artdaten-v1 --latest=false artdaten.json --repo "$GITHUB_REPOSITORY" \
             --title "Artdaten für das Lexikon" \
