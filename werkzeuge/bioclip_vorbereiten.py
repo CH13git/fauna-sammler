@@ -38,13 +38,19 @@ def hole(url, versuche=4):
 
 
 def artenliste():
-    q = urllib.parse.urlencode({
-        "country": "DE", "kingdomKey": 1, "limit": 0,
-        "facet": "speciesKey", "facetLimit": ANZAHL_ARTEN,
-    })
-    daten = hole(f"{GBIF}/occurrence/search?{q}")
-    schluessel = [int(c["name"]) for c in daten["facets"][0]["counts"]]
-    funde = {int(c["name"]): c["count"] for c in daten["facets"][0]["counts"]}
+    # GBIF liefert höchstens 1000 Facetten pro Abfrage, deshalb seitenweise.
+    zaehler = []
+    for versatz in range(0, ANZAHL_ARTEN, 1000):
+        q = urllib.parse.urlencode({
+            "country": "DE", "kingdomKey": 1, "limit": 0,
+            "facet": "speciesKey", "facetLimit": min(1000, ANZAHL_ARTEN - versatz), "facetOffset": versatz,
+        })
+        seite = hole(f"{GBIF}/occurrence/search?{q}")["facets"][0]["counts"]
+        zaehler += seite
+        if len(seite) < 1000:
+            break
+    schluessel = list(dict.fromkeys(int(c["name"]) for c in zaehler))
+    funde = {int(c["name"]): c["count"] for c in zaehler}
     print(f"{len(schluessel)} Arten von GBIF", flush=True)
 
     def eine(key):
@@ -75,6 +81,8 @@ def main():
     import coremltools as ct
     import numpy as np
 
+    # Schnellpfad der Attention ausschalten, sonst kennt coremltools die Operation nicht.
+    torch.backends.mha.set_fastpath_enabled(False)
     AUSGABE.mkdir(exist_ok=True)
     arten = artenliste()
 
