@@ -31,7 +31,7 @@ jobs:
       - name: Pakete installieren
         run: |
           pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install --quiet open_clip_torch==2.29.0 coremltools==8.1 numpy
+          pip install --quiet open_clip_torch==2.29.0 coremltools==8.3.0 numpy
 
       - name: Artenliste, Einbettungen und Core-ML-Modell erzeugen
         shell: bash
@@ -42,7 +42,7 @@ jobs:
             python3 .github/scripts/annotate.py "BioCLIP-Vorbereitung" "$LOG.err" 4
             exit 1
           }
-          { grep -E "Arten|Fertig" "$LOG"; du -sh ausgabe/*; } > "$LOG.ok"
+          { grep -E "Arten|Fertig|Abweichung" "$LOG"; du -sh ausgabe/*; } > "$LOG.ok"
           python3 .github/scripts/annotate.py "BioCLIP fertig" "$LOG.ok" 1 | sed 's/::error/::notice/'
 
       - name: Als Release ablegen

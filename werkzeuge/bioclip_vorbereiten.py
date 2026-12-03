@@ -128,8 +128,39 @@ def main():
             e = self.v((x - self.mittel) / self.abw)
             return e / e.norm(dim=-1, keepdim=True)
 
+    # nn.MultiheadAttention durch eine einfache Fassung mit festen Formen ersetzen;
+    # coremltools kann die dynamischen Formen von PyTorch sonst nicht umwandeln.
+    class EinfacheMHA(torch.nn.Module):
+        def __init__(self, mha):
+            super().__init__()
+            self.h = mha.num_heads
+            self.d = mha.embed_dim
+            self.in_w = mha.in_proj_weight
+            self.in_b = mha.in_proj_bias
+            self.raus = mha.out_proj
+            self.batch_first = mha.batch_first
+
+        def forward(self, q, k=None, v=None, need_weights=False, attn_mask=None):
+            x = q if self.batch_first else q.transpose(0, 1)
+            kd = self.d // self.h
+            qkv = torch.nn.functional.linear(x, self.in_w, self.in_b)
+            qkv = qkv.reshape(1, -1, 3, self.h, kd).permute(2, 0, 3, 1, 4)
+            a = (qkv[0] @ qkv[1].transpose(-2, -1)) * (kd ** -0.5)
+            o = (a.softmax(-1) @ qkv[2]).transpose(1, 2).reshape(1, -1, self.d)
+            o = self.raus(o)
+            if not self.batch_first:
+                o = o.transpose(0, 1)
+            return o, None
+
     bild = Bild(modell).eval()
     beispiel = torch.rand(1, 3, 224, 224)
+    with torch.no_grad():
+        vorher = bild(beispiel)
+    for blk in modell.visual.transformer.resblocks:
+        blk.attn = EinfacheMHA(blk.attn)
+    with torch.no_grad():
+        nachher = bild(beispiel)
+    print("Abweichung nach Attention-Ersatz:", float((vorher - nachher).abs().max()), flush=True)
     with torch.no_grad():
         spur = torch.jit.trace(bild, beispiel)
     ml = ct.convert(
