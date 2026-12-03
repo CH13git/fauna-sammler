@@ -42,6 +42,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete artdaten-v1 --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
-          gh release create artdaten-v1 artdaten.json --repo "$GITHUB_REPOSITORY" \
+          gh release create artdaten-v1 --latest=false artdaten.json --repo "$GITHUB_REPOSITORY" \
             --title "Artdaten für das Lexikon" \
             --notes "Automatisch aus GBIF erzeugt: Saison, Lebensstadien, IUCN-Einstufung, Seltenheit, Beispielfotos (CC0/CC BY)."

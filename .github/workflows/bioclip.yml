@@ -52,6 +52,6 @@ jobs:
           cd ausgabe
           zip -qr BioCLIPBild.mlpackage.zip BioCLIPBild.mlpackage
           gh release delete "$RELEASE" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
-          gh release create "$RELEASE" BioCLIPBild.mlpackage.zip arten.json arten_einbettungen.bin \
+          gh release create "$RELEASE" --latest=false BioCLIPBild.mlpackage.zip arten.json arten_einbettungen.bin \
             --repo "$GITHUB_REPOSITORY" --title "BioCLIP-Daten für die App" \
             --notes "Automatisch erzeugt. Modell: imageomics/bioclip (MIT). Artenliste: GBIF, Funde in Deutschland."

@@ -18,6 +18,9 @@ on:
     workflows: [bioclip, artdaten]
     types: [completed]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     # Nach dem BioCLIP-Workflow nur bauen, wenn der erfolgreich war.
@@ -88,3 +91,16 @@ jobs:
         with:
           name: FaunaSammler-unsigned-ipa
           path: FaunaSammler-*-unsigned.ipa
+
+      # Fester Download-Link ohne Anmeldung:
+      # https://github.com/CH13git/fauna-sammler/releases/latest/download/FaunaSammler.ipa
+      - name: Als neueste App-Version veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -oE 'MARKETING_VERSION: "[0-9.]+' project.yml | grep -oE '[0-9.]+$')
+          cp FaunaSammler-*-unsigned.ipa FaunaSammler.ipa
+          gh release delete app --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create app FaunaSammler.ipa --repo "$GITHUB_REPOSITORY" --latest \
+            --title "Fauna-Sammler $VERSION" \
+            --notes "Unsignierte App zum Installieren mit Sideloadly. Version $VERSION, gebaut aus ${GITHUB_SHA::7}."
