@@ -1,0 +1,47 @@
+# Holt Saison, Lebensstadien, Gefährdung, Seltenheit und Beispielfotos von GBIF für das Artenlexikon
+# und legt sie als Release "artdaten-v1" ab. Läuft auf Linux (kostenlos im öffentlichen Repository).
+name: artdaten
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "werkzeuge/artdaten_holen.py"
+      - ".github/workflows/artdaten.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  holen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Artenliste aus dem BioCLIP-Release holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download bioclip-v1 --repo "$GITHUB_REPOSITORY" -p arten.json -D "$RUNNER_TEMP"
+
+      - name: Daten von GBIF holen
+        shell: bash
+        run: |
+          LOG="$RUNNER_TEMP/artdaten.log"
+          python3 werkzeuge/artdaten_holen.py "$RUNNER_TEMP/arten.json" > "$LOG" 2>&1 || {
+            tail -n 40 "$LOG" > "$LOG.err"
+            python3 .github/scripts/annotate.py "Artdaten" "$LOG.err" 3
+            exit 1
+          }
+          { grep Fertig "$LOG"; du -sh artdaten.json; } > "$LOG.ok"
+          python3 .github/scripts/annotate.py "Artdaten fertig" "$LOG.ok" 1 | sed 's/::error/::notice/'
+
+      - name: Als Release ablegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete artdaten-v1 --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create artdaten-v1 artdaten.json --repo "$GITHUB_REPOSITORY" \
+            --title "Artdaten für das Lexikon" \
+            --notes "Automatisch aus GBIF erzeugt: Saison, Lebensstadien, IUCN-Einstufung, Seltenheit, Beispielfotos (CC0/CC BY)."

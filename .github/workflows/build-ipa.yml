@@ -13,8 +13,9 @@ on:
       - "docs/**"
       - "werkzeuge/**"
       - ".github/workflows/bioclip.yml"
+      - ".github/workflows/artdaten.yml"
   workflow_run:                 # nach neuer BioCLIP-Vorbereitung automatisch neu bauen
-    workflows: [bioclip]
+    workflows: [bioclip, artdaten]
     types: [completed]
 
 jobs:
@@ -45,6 +46,14 @@ jobs:
             echo "::warning title=BioCLIP::Kein Release bioclip-v1 gefunden, App wird ohne Artbestimmung gebaut"
             sed -i '' '/# BIOCLIP-ANFANG/,/# BIOCLIP-ENDE/d' project.yml
           fi
+
+      - name: Artdaten aus dem Release holen (falls vorhanden)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p App/Ressourcen/Daten
+          gh release download artdaten-v1 --repo "$GITHUB_REPOSITORY" -p artdaten.json -D App/Ressourcen/Daten \
+            || { echo "{}" > App/Ressourcen/Daten/artdaten.json; echo "::warning title=Artdaten::Kein Release artdaten-v1, Lexikon ohne Saison und Sterne"; }
 
       - name: Xcode-Projekt erzeugen
         run: |
