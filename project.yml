@@ -15,7 +15,9 @@ targets:
       - path: App
         excludes:
           - "Ressourcen/BioCLIP/**"
-      # BioCLIP-Dateien kommen beim Bauen aus dem Release (fehlen sie, baut die App ohne Artbestimmung)
+      # BioCLIP-Dateien kommen beim Bauen aus dem Release. Fehlen sie, entfernt build-ipa den Block
+      # zwischen den Markierungen und baut die App ohne Artbestimmung.
+      # BIOCLIP-ANFANG
       - path: App/Ressourcen/BioCLIP/BioCLIPBild.mlpackage
         buildPhase: sources
         optional: true
@@ -25,6 +27,7 @@ targets:
       - path: App/Ressourcen/BioCLIP/arten_einbettungen.bin
         buildPhase: resources
         optional: true
+      # BIOCLIP-ENDE
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.ch13git.faunasammler

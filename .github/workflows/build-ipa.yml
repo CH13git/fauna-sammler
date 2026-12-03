@@ -41,6 +41,7 @@ jobs:
             du -sh App/Ressourcen/BioCLIP/* | sed 's/^/::notice title=BioCLIP::/'
           else
             echo "::warning title=BioCLIP::Kein Release bioclip-v1 gefunden, App wird ohne Artbestimmung gebaut"
+            sed -i '' '/# BIOCLIP-ANFANG/,/# BIOCLIP-ENDE/d' project.yml
           fi
 
       - name: Xcode-Projekt erzeugen
