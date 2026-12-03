@@ -1,0 +1,277 @@
+import SwiftUI
+import SwiftData
+import PhotosUI
+import CoreLocation
+
+/// Ablauf einer neuen Sichtung: Foto → Erkennung → Auswahl/Korrektur → Speichern mit EP.
+struct NeueSichtungView: View {
+    @Environment(\.dismiss) private var schliessen
+    @Environment(\.modelContext) private var kontext
+    @EnvironmentObject private var standort: Standort
+    @Query private var bestehende: [Sichtung]
+
+    @State private var kameraOffen = false
+    @State private var mediathekAuswahl: PhotosPickerItem?
+
+    @State private var bild: UIImage?
+    @State private var ausKamera = true
+    @State private var zeit = Date()
+    @State private var ort: CLLocation?
+
+    @State private var erkennt = false
+    @State private var ergebnis: ErkennungsErgebnis?
+    @State private var gewaehlt: Vorschlag?
+
+    @State private var eigeneEingabe = false
+    @State private var eigenerName = ""
+    @State private var eigenerWissName = ""
+    @State private var eigenerRang: Rang = .art
+
+    @State private var haustier = false
+    @State private var anzahl = 1
+    @State private var notiz = ""
+
+    @State private var gespeichert: Spielregeln.Ergebnis?
+
+    private let erkenner = AppleVisionErkenner()
+
+    private var taxon: Taxon? {
+        if eigeneEingabe {
+            let wiss = eigenerWissName.trimmingCharacters(in: .whitespaces)
+            let de = eigenerName.trimmingCharacters(in: .whitespaces)
+            guard !wiss.isEmpty || !de.isEmpty else { return nil }
+            // Eigene Eingabe: höhere Systematik bleibt leer, bis die Namensliste (GBIF) eingebaut ist.
+            var t = Taxon(wissenschaftlich: "", deutsch: "", rang: eigenerRang)
+            t.wissenschaftlich = wiss.isEmpty ? de : wiss
+            t.deutsch = de.isEmpty ? wiss : de
+            t.rang = eigenerRang
+            if eigenerRang == .gattung { t.gattung = t.wissenschaftlich }
+            if eigenerRang == .art { t.gattung = t.wissenschaftlich.split(separator: " ").first.map(String.init) ?? t.gattung }
+            return t
+        }
+        return gewaehlt?.taxon
+    }
+
+    private var vorschau: Spielregeln.Ergebnis? {
+        guard let taxon else { return nil }
+        return Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
+                                    zeit: zeit, ort: ort, bestehende: bestehende)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                fotoBereich
+                if bild != nil {
+                    erkennungsBereich
+                    eigeneEingabeBereich
+                    fundBereich
+                    if let v = vorschau {
+                        Section("Erfahrungspunkte") {
+                            ForEach(v.gruende, id: \.self) { Text($0).font(.footnote) }
+                            Text("Gesamt: \(v.ep) EP").bold()
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Neue Sichtung")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { schliessen() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") { speichern() }
+                        .disabled(bild == nil || taxon == nil)
+                }
+            }
+            .fullScreenCover(isPresented: $kameraOffen) {
+                KameraAufnahme { neu in
+                    kameraOffen = false
+                    if let neu {
+                        uebernehme(neu, ausKamera: true, zeit: Date(), ort: standort.letzterOrt)
+                    }
+                }
+                .ignoresSafeArea()
+            }
+            .onChange(of: mediathekAuswahl) { _, neu in
+                guard let neu else { return }
+                Task {
+                    guard let daten = try? await neu.loadTransferable(type: Data.self),
+                          let b = UIImage(data: daten) else { return }
+                    let meta = FotoAblage.metadaten(aus: daten)
+                    uebernehme(b, ausKamera: false, zeit: meta.zeit ?? Date(), ort: meta.ort)
+                }
+            }
+            .alert("Gespeichert", isPresented: Binding(get: { gespeichert != nil }, set: { if !$0 { gespeichert = nil; schliessen() } })) {
+                Button("OK") { gespeichert = nil; schliessen() }
+            } message: {
+                Text(gespeichert.map { "+\($0.ep) EP\n" + $0.gruende.joined(separator: "\n") } ?? "")
+            }
+        }
+    }
+
+    // MARK: Bereiche
+
+    private var fotoBereich: some View {
+        Section {
+            if let bild {
+                Image(uiImage: bild)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 280)
+                    .frame(maxWidth: .infinity)
+                    .listRowInsets(EdgeInsets())
+            }
+            Button {
+                kameraOffen = true
+            } label: {
+                Label(bild == nil ? "Foto aufnehmen" : "Neues Foto aufnehmen", systemImage: "camera")
+            }
+            PhotosPicker(selection: $mediathekAuswahl, matching: .images) {
+                Label("Foto aus der Mediathek (halbe EP)", systemImage: "photo.on.rectangle")
+            }
+        } footer: {
+            if bild != nil {
+                if let ort {
+                    Text("Standort: \(ort.coordinate.latitude, specifier: "%.5f"), \(ort.coordinate.longitude, specifier: "%.5f") (± \(Int(ort.horizontalAccuracy)) m)")
+                } else {
+                    Text(standort.erlaubt ? "Kein Standort gefunden." : "Standort nicht erlaubt: Einstellungen → Fauna-Sammler → Standort.")
+                }
+            }
+        }
+    }
+
+    private var erkennungsBereich: some View {
+        Section {
+            if erkennt {
+                HStack { ProgressView(); Text("Erkenne Tier …") }
+            } else if let ergebnis {
+                if ergebnis.vorschlaege.isEmpty {
+                    Text("Kein Tier erkannt. Du kannst den Namen unten selbst eingeben.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(ergebnis.vorschlaege) { v in
+                    Button {
+                        gewaehlt = v
+                        haustier = v.haustier
+                        eigeneEingabe = false
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(v.taxon.deutsch).foregroundStyle(.primary)
+                                Text("\(v.taxon.wissenschaftlich) · \(v.taxon.rang.deutsch)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(Int((v.sicherheit * 100).rounded())) %").foregroundStyle(.secondary)
+                            if gewaehlt?.id == v.id && !eigeneEingabe {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            }
+                        }
+                    }
+                }
+                if !ergebnis.rohLabels.isEmpty {
+                    DisclosureGroup("Was Apple Vision sieht") {
+                        ForEach(ergebnis.rohLabels, id: \.0) { l in
+                            LabeledContent(l.0, value: "\(Int((l.1 * 100).rounded())) %")
+                                .font(.caption)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Vorschläge der Fotoerkennung")
+        } footer: {
+            Text("Diese erste Version erkennt meist nur Tiergruppen. Die genaue Artbestimmung (BioCLIP) und der Fragenschlüssel folgen.")
+        }
+    }
+
+    private var eigeneEingabeBereich: some View {
+        Section("Selbst bestimmen") {
+            Toggle("Name selbst eingeben", isOn: $eigeneEingabe)
+            if eigeneEingabe {
+                TextField("Deutscher Name, z. B. Rotkehlchen", text: $eigenerName)
+                TextField("Wissenschaftlich, z. B. Erithacus rubecula", text: $eigenerWissName)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Picker("Bestimmt bis", selection: $eigenerRang) {
+                    ForEach(Rang.allCases.reversed()) { r in Text(r.deutsch).tag(r) }
+                }
+            }
+        }
+    }
+
+    private var fundBereich: some View {
+        Section("Fund") {
+            Stepper("Anzahl: \(anzahl)", value: $anzahl, in: 1...999)
+            Toggle("Haus- oder Zootier", isOn: $haustier)
+            TextField("Notiz (z. B. am Waldrand unter Totholz)", text: $notiz, axis: .vertical)
+        }
+    }
+
+    // MARK: Ablauf
+
+    private func uebernehme(_ neu: UIImage, ausKamera: Bool, zeit: Date, ort: CLLocation?) {
+        bild = neu
+        self.ausKamera = ausKamera
+        self.zeit = zeit
+        self.ort = ort
+        ergebnis = nil
+        gewaehlt = nil
+        erkennt = true
+        Task {
+            let e = await erkenner.erkenne(neu)
+            ergebnis = e
+            gewaehlt = e.bester
+            haustier = e.bester?.haustier ?? false
+            erkennt = false
+        }
+    }
+
+    private func speichern() {
+        guard let bild, let taxon else { return }
+        let ep = Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
+                                      zeit: zeit, ort: ort, bestehende: bestehende)
+        let id = UUID().uuidString.lowercased()
+        let datei = FotoAblage.speichere(bild, name: id)
+
+        var weg: [String] = []
+        if let g = gewaehlt, !eigeneEingabe {
+            weg.append("Foto-KI: \(g.quelle), \(Int((g.sicherheit * 100).rounded())) %")
+        } else {
+            weg.append("Selbst bestimmt")
+            if let g = gewaehlt { weg.append("Vorschlag war: \(g.taxon.wissenschaftlich)") }
+        }
+        if !ausKamera { weg.append("Foto importiert") }
+
+        let s = Sichtung(taxon: taxon,
+                         eventDate: zeit,
+                         breite: ort?.coordinate.latitude,
+                         laenge: ort?.coordinate.longitude,
+                         genauigkeit: ort.map { $0.horizontalAccuracy },
+                         bestimmungsweg: weg.joined(separator: "; "),
+                         anzahl: anzahl,
+                         foto: datei,
+                         notiz: notiz,
+                         erfahrungspunkte: ep.ep,
+                         ausAppKamera: ausKamera,
+                         istHaustierOderZoo: haustier,
+                         occurrenceID: "urn:uuid:" + id)
+        kontext.insert(s)
+        try? kontext.save()
+        laendercode(fuer: s)
+        gespeichert = ep
+    }
+
+    /// Ermittelt den Ländercode (z. B. DE) aus dem Standort, sobald Netz da ist.
+    private func laendercode(fuer s: Sichtung) {
+        guard let ort else { return }
+        Task {
+            if let code = try? await CLGeocoder().reverseGeocodeLocation(ort).first?.isoCountryCode {
+                s.countryCode = code
+                try? kontext.save()
+            }
+        }
+    }
+}

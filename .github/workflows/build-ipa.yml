@@ -1,0 +1,59 @@
+# Baut die App auf einem macOS-Runner als UNSIGNIERTE .ipa. Signiert wird erst auf dem PC
+# mit Sideloadly (kostenlose Apple-ID). Ein Apple-Entwicklerkonto wird nicht benötigt.
+# Im öffentlichen Repository sind diese Läufe kostenlos.
+# Fehler werden als Annotationen ausgegeben, weil Logs aus der Claude-Sitzung nicht lesbar sind.
+name: build-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode 26.2 aktivieren
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.2.app
+          xcodebuild -version
+
+      - name: Xcode-Projekt erzeugen
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+
+      - name: Unsigniertes Archiv bauen
+        shell: bash
+        run: |
+          LOG="$RUNNER_TEMP/xcode.log"
+          xcodebuild -project FaunaSammler.xcodeproj -scheme FaunaSammler -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/FaunaSammler.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive > "$LOG" 2>&1 || {
+              { echo "== error:"; grep -n "error:" "$LOG" | head -n 80 || true; echo "== Ende"; tail -n 20 "$LOG" || true; } > "$LOG.err"
+              python3 .github/scripts/annotate.py "Xcode-Build" "$LOG.err" 6
+              exit 1
+            }
+          grep -n "warning:" "$LOG" | grep "/App/" | head -n 40 > "$LOG.warn" || true
+          python3 .github/scripts/annotate.py "Warnungen" "$LOG.warn" 2 | sed 's/::error/::warning/'
+
+      - name: .ipa verpacken
+        run: |
+          VERSION=$(grep -oE 'MARKETING_VERSION: "[0-9.]+' project.yml | grep -oE '[0-9.]+$')
+          APP="build/FaunaSammler.xcarchive/Products/Applications/FaunaSammler.app"
+          mkdir -p ipa/Payload
+          cp -R "$APP" ipa/Payload/
+          (cd ipa && zip -qr "../FaunaSammler-${VERSION}-unsigned.ipa" Payload)
+          ls -la *.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FaunaSammler-unsigned-ipa
+          path: FaunaSammler-*-unsigned.ipa
