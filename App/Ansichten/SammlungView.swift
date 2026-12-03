@@ -36,6 +36,13 @@ struct SammlungView: View {
             }
             .navigationTitle("Sammlung")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        ProfilView()
+                    } label: {
+                        Label("Profil", systemImage: "person.crop.circle")
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         neueSichtung = true

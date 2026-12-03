@@ -26,8 +26,8 @@ struct ContentView: View {
                 .tabItem { Label("Karte", systemImage: "map") }
             EntdeckenView()
                 .tabItem { Label("Entdecken", systemImage: "sparkle.magnifyingglass") }
-            ProfilView()
-                .tabItem { Label("Profil", systemImage: "person.crop.circle") }
+            KampfView()
+                .tabItem { Label("Kämpfe", systemImage: "bolt.shield") }
         }
         .tint(.green)
     }

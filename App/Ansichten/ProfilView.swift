@@ -22,8 +22,7 @@ struct ProfilView: View {
         let von = Spielregeln.benoetigteEP(level: level)
         let bis = Spielregeln.benoetigteEP(level: level + 1)
 
-        NavigationStack {
-            List {
+        List {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .firstTextBaseline) {
@@ -82,6 +81,5 @@ struct ProfilView: View {
                 .font(.footnote)
             }
             .navigationTitle("Profil")
-        }
     }
 }
