@@ -19,6 +19,8 @@ on:
 
 jobs:
   build:
+    # Nach dem BioCLIP-Workflow nur bauen, wenn der erfolgreich war.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
