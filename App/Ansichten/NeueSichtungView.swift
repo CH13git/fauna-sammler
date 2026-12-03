@@ -33,8 +33,6 @@ struct NeueSichtungView: View {
 
     @State private var gespeichert: Spielregeln.Ergebnis?
 
-    private let erkenner = AppleVisionErkenner()
-
     private var taxon: Taxon? {
         if eigeneEingabe {
             let wiss = eigenerWissName.trimmingCharacters(in: .whitespaces)
@@ -183,7 +181,11 @@ struct NeueSichtungView: View {
         } header: {
             Text("Vorschläge der Fotoerkennung")
         } footer: {
-            Text("Diese erste Version erkennt meist nur Tiergruppen. Die genaue Artbestimmung (BioCLIP) und der Fragenschlüssel folgen.")
+            if Erkennung.bioclipVerfuegbar {
+                Text("BioCLIP vergleicht dein Foto mit den in Deutschland häufigsten Tierarten. Vorausgewählt ist die genaueste Stufe mit mindestens 70 % Sicherheit.")
+            } else {
+                Text("Ohne BioCLIP erkennt diese Version meist nur Tiergruppen.")
+            }
         }
     }
 
@@ -221,7 +223,7 @@ struct NeueSichtungView: View {
         gewaehlt = nil
         erkennt = true
         Task {
-            let e = await erkenner.erkenne(neu)
+            let e = await Erkennung.erkenne(neu)
             ergebnis = e
             gewaehlt = e.bester
             haustier = e.bester?.haustier ?? false

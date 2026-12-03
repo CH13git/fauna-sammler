@@ -5,14 +5,15 @@ Ort und Zeit im Darwin-Core-Format gespeichert, damit sie später an GBIF oder i
 
 Konzept (Spielregeln, Datenmodell, Technik): siehe Konzeptdokument im Claude-Projekt.
 
-## Stand (Version 0.1)
+## Stand (Version 0.2)
 - Foto aufnehmen oder aus der Mediathek übernehmen (importiert = halbe EP)
-- Erkennung mit Apple Vision (offline, meist nur Tiergruppen) und Übersetzung in Systematik
+- Artbestimmung mit BioCLIP (offline) gegen die ~4000 in Deutschland häufigsten Tierarten (GBIF), Sicherheit je Stufe (Art, Gattung, Familie, Ordnung, Klasse)
+- Apple Vision als Vorprüfung (Haustiere)
 - Name selbst eingeben oder korrigieren
 - Sammlung, Detailansicht mit Darwin-Core-Daten, Karte mit allen Sichtungen
 - Erfahrungspunkte und Level nach den Spielregeln aus dem Konzept
 
-Als Nächstes: BioCLIP für Artbestimmung, Namensliste deutscher Tierarten (GBIF), Fragenschlüssel, Kämpfe.
+Als Nächstes: Fragenschlüssel, Kämpfe.
 
 ## Bauen und installieren
 Ohne Mac: siehe [INSTALL_WINDOWS.md](INSTALL_WINDOWS.md).
@@ -26,3 +27,8 @@ Ohne Mac: siehe [INSTALL_WINDOWS.md](INSTALL_WINDOWS.md).
 | `App/Ansichten` | Oberfläche (SwiftUI) |
 | `project.yml` | XcodeGen-Projekt, wird auf dem GitHub-Runner zu einem Xcode-Projekt |
 | `.github/workflows/build-ipa.yml` | baut die unsignierte .ipa |
+
+## BioCLIP
+Der Workflow `bioclip` (Linux) lädt BioCLIP, holt die Artenliste von GBIF, berechnet die Art-Vektoren,
+wandelt das Bildmodell in Core ML um und legt alles im Release `bioclip-v1` ab. `build-ipa` holt es von dort.
+Skript: `werkzeuge/bioclip_vorbereiten.py`.

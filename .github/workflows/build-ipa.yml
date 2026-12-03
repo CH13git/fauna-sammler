@@ -11,6 +11,11 @@ on:
     paths-ignore:
       - "**.md"
       - "docs/**"
+      - "werkzeuge/**"
+      - ".github/workflows/bioclip.yml"
+  workflow_run:                 # nach neuer BioCLIP-Vorbereitung automatisch neu bauen
+    workflows: [bioclip]
+    types: [completed]
 
 jobs:
   build:
@@ -23,6 +28,20 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_26.2.app
           xcodebuild -version
+
+      - name: BioCLIP-Dateien aus dem Release holen (falls vorhanden)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p App/Ressourcen/BioCLIP
+          if gh release download bioclip-v1 --repo "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/bioclip"; then
+            (cd "$RUNNER_TEMP/bioclip" && unzip -q BioCLIPBild.mlpackage.zip)
+            cp -R "$RUNNER_TEMP/bioclip/BioCLIPBild.mlpackage" "$RUNNER_TEMP/bioclip/arten.json" \
+              "$RUNNER_TEMP/bioclip/arten_einbettungen.bin" App/Ressourcen/BioCLIP/
+            du -sh App/Ressourcen/BioCLIP/* | sed 's/^/::notice title=BioCLIP::/'
+          else
+            echo "::warning title=BioCLIP::Kein Release bioclip-v1 gefunden, App wird ohne Artbestimmung gebaut"
+          fi
 
       - name: Xcode-Projekt erzeugen
         run: |

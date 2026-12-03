@@ -1,0 +1,57 @@
+# Bereitet BioCLIP (Artbestimmung) vor und legt es als GitHub-Release "bioclip-v1" ab.
+# Läuft auf Linux (im öffentlichen Repository kostenlos). Nur von Hand starten oder bei Änderung des Skripts.
+# Die Dateien sind zu groß für das Repository selbst; build-ipa holt sie aus dem Release.
+name: bioclip
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "werkzeuge/bioclip_vorbereiten.py"
+      - ".github/workflows/bioclip.yml"
+
+permissions:
+  contents: write
+
+env:
+  RELEASE: bioclip-v1
+
+jobs:
+  vorbereiten:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Pakete installieren
+        run: |
+          pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet open_clip_torch==2.29.0 coremltools==8.1 numpy
+
+      - name: Artenliste, Einbettungen und Core-ML-Modell erzeugen
+        shell: bash
+        run: |
+          LOG="$RUNNER_TEMP/bioclip.log"
+          python werkzeuge/bioclip_vorbereiten.py 4000 > "$LOG" 2>&1 || {
+            tail -n 60 "$LOG" > "$LOG.err"
+            python3 .github/scripts/annotate.py "BioCLIP-Vorbereitung" "$LOG.err" 4
+            exit 1
+          }
+          { grep -E "Arten|Fertig" "$LOG"; du -sh ausgabe/*; } > "$LOG.ok"
+          python3 .github/scripts/annotate.py "BioCLIP fertig" "$LOG.ok" 1 | sed 's/::error/::notice/'
+
+      - name: Als Release ablegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd ausgabe
+          zip -qr BioCLIPBild.mlpackage.zip BioCLIPBild.mlpackage
+          gh release delete "$RELEASE" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create "$RELEASE" BioCLIPBild.mlpackage.zip arten.json arten_einbettungen.bin \
+            --repo "$GITHUB_REPOSITORY" --title "BioCLIP-Daten für die App" \
+            --notes "Automatisch erzeugt. Modell: imageomics/bioclip (MIT). Artenliste: GBIF, Funde in Deutschland."

@@ -19,6 +19,48 @@ enum Taxonomie {
                 haustier: haustier)
     }
 
+    /// Deutsche Namen für höhere Gruppen (wissenschaftlich → deutsch), aus der Tabelle unten
+    /// plus einigen häufigen Gruppen, die Apple Vision nicht kennt.
+    static let deutscheNamen: [String: String] = {
+        var d: [String: String] = [:]
+        for e in visionLabels.values where !e.haustier { d[e.taxon.wissenschaftlich] = e.taxon.deutsch }
+        let weitere: [String: String] = [
+            "Chordata": "Chordatiere", "Arthropoda": "Gliederfüßer", "Mollusca": "Weichtiere",
+            "Annelida": "Ringelwürmer", "Malacostraca": "Höhere Krebse", "Chilopoda": "Hundertfüßer",
+            "Diplopoda": "Doppelfüßer", "Hemiptera": "Schnabelkerfe", "Neuroptera": "Netzflügler",
+            "Mantodea": "Fangschrecken", "Dermaptera": "Ohrwürmer", "Blattodea": "Schaben und Termiten",
+            "Ephemeroptera": "Eintagsfliegen", "Trichoptera": "Köcherfliegen", "Plecoptera": "Steinfliegen",
+            "Mecoptera": "Schnabelfliegen", "Opiliones": "Weberknechte", "Isopoda": "Asseln",
+            "Carabidae": "Laufkäfer", "Cerambycidae": "Bockkäfer", "Curculionidae": "Rüsselkäfer",
+            "Chrysomelidae": "Blattkäfer", "Scarabaeidae": "Blatthornkäfer", "Lucanidae": "Schröter",
+            "Nymphalidae": "Edelfalter", "Pieridae": "Weißlinge", "Lycaenidae": "Bläulinge",
+            "Papilionidae": "Ritterfalter", "Noctuidae": "Eulenfalter", "Geometridae": "Spanner",
+            "Sphingidae": "Schwärmer", "Erebidae": "Eulenfalter (Erebidae)", "Apidae": "Echte Bienen",
+            "Vespidae": "Faltenwespen", "Syrphidae": "Schwebfliegen", "Libellulidae": "Segellibellen",
+            "Coenagrionidae": "Schlanklibellen", "Aeshnidae": "Edellibellen", "Acrididae": "Feldheuschrecken",
+            "Tettigoniidae": "Laubheuschrecken", "Araneidae": "Echte Radnetzspinnen", "Lycosidae": "Wolfspinnen",
+            "Salticidae": "Springspinnen", "Thomisidae": "Krabbenspinnen", "Pentatomidae": "Baumwanzen",
+            "Helicidae": "Schnirkelschnecken", "Arionidae": "Wegschnecken", "Limacidae": "Schnegel",
+            "Passeriformes": "Sperlingsvögel", "Anseriformes": "Gänsevögel", "Charadriiformes": "Regenpfeiferartige",
+            "Accipitriformes": "Greifvögel", "Falconiformes": "Falkenartige", "Piciformes": "Spechtvögel",
+            "Columbiformes": "Taubenvögel", "Galliformes": "Hühnervögel", "Pelecaniformes": "Pelikanartige",
+            "Gruiformes": "Kranichvögel", "Podicipediformes": "Lappentaucherartige", "Suliformes": "Ruderfüßer",
+            "Paridae": "Meisen", "Turdidae": "Drosseln", "Muscicapidae": "Fliegenschnäpper", "Fringillidae": "Finken",
+            "Corvidae": "Rabenvögel", "Sylviidae": "Grasmücken", "Motacillidae": "Stelzen und Pieper",
+            "Hirundinidae": "Schwalben", "Sturnidae": "Stare", "Passeridae": "Sperlinge", "Emberizidae": "Ammern",
+            "Rallidae": "Rallen", "Falconidae": "Falken", "Strigidae": "Eigentliche Eulen",
+            "Carnivora": "Raubtiere", "Artiodactyla": "Paarhufer", "Eulipotyphla": "Insektenfresser",
+            "Lagomorpha": "Hasenartige", "Mustelidae": "Marder", "Muridae": "Langschwanzmäuse",
+            "Cricetidae": "Wühler", "Soricidae": "Spitzmäuse", "Talpidae": "Maulwürfe",
+            "Vespertilionidae": "Glattnasen", "Bovidae": "Hornträger", "Suidae": "Echte Schweine",
+            "Ranidae": "Echte Frösche", "Salamandridae": "Echte Salamander", "Lacertidae": "Echte Eidechsen",
+            "Anguidae": "Schleichen", "Colubridae": "Nattern", "Viperidae": "Vipern",
+            "Cyprinidae": "Karpfenfische", "Salmonidae": "Lachsfische", "Percidae": "Echte Barsche",
+        ]
+        d.merge(weitere) { alt, _ in alt }
+        return d
+    }()
+
     static let visionLabels: [String: Eintrag] = {
         var d: [String: Eintrag] = [:]
         // Große Gruppen
