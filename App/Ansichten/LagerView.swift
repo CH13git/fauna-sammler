@@ -15,7 +15,7 @@ struct LagerView: View {
     @State private var ziel: Reiseziel?
 
     private enum Reiseziel: String, Identifiable {
-        case sichtungen, profil, saisons, ziele, werkstatt
+        case sichtungen, profil, saisons, ziele, werkstatt, expeditionen, revier, avatar
         var id: String { rawValue }
     }
 
@@ -53,6 +53,9 @@ struct LagerView: View {
                 case .saisons: SaisonView()
                 case .ziele: ZieleView()
                 case .werkstatt: WerkstattView()
+                case .expeditionen: ExpeditionenView()
+                case .revier: RevierAusbauView()
+                case .avatar: AvatarView()
                 }
             }
             .onAppear {
@@ -94,17 +97,15 @@ struct LagerView: View {
                 ziel = .profil
             } label: {
                 ZStack {
-                    Circle().strokeBorder(.white.opacity(0.35), lineWidth: 5)
+                    AvatarAnsicht(spieler: spielerAlle.first, groesse: 52)
                     Circle()
                         .trim(from: 0, to: max(anteil, 0.02))
-                        .stroke(Color.green, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .stroke(Color.green, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.easeOut(duration: 0.6), value: anteil)
-                    Image(systemName: "person.fill")
-                        .font(.title3)
-                        .foregroundStyle(.white)
+                        .frame(width: 60, height: 60)
                 }
-                .frame(width: 58, height: 58)
+                .frame(width: 62, height: 62)
             }
             .buttonStyle(.plain)
 
@@ -253,8 +254,16 @@ struct LagerView: View {
     private var wege: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
+                weg("Expeditionen", "map.fill", Color(red: 0.24, green: 0.60, blue: 0.42)) { ziel = .expeditionen }
+                weg("Revier ausbauen", "hammer.fill", Color(red: 0.72, green: 0.48, blue: 0.26)) { ziel = .revier }
+            }
+            HStack(spacing: 10) {
                 weg("Ziele", "target", Color(red: 0.90, green: 0.52, blue: 0.26)) { ziel = .ziele }
-                weg("Werkstatt", "hammer.fill", Color(red: 0.30, green: 0.70, blue: 0.60)) { ziel = .werkstatt }
+                weg("Werkstatt", "wrench.and.screwdriver.fill", Color(red: 0.30, green: 0.70, blue: 0.60)) { ziel = .werkstatt }
+            }
+            HStack(spacing: 10) {
+                weg("Mein Forscher", "person.crop.square.fill", Color(red: 0.42, green: 0.56, blue: 0.86)) { ziel = .avatar }
+                weg("Saisons", "calendar", Color(red: 0.36, green: 0.68, blue: 0.52)) { ziel = .saisons }
             }
             HStack(spacing: 10) {
                 weg("Meine Sichtungen", "list.bullet.rectangle", Color(red: 0.44, green: 0.46, blue: 0.80)) { ziel = .sichtungen }

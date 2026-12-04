@@ -6,6 +6,7 @@ struct KarteView: View {
     @EnvironmentObject private var standort: Standort
     @Query(sort: \Sichtung.eventDate, order: .reverse) private var sichtungen: [Sichtung]
     @Query private var spielerAlle: [Spieler]
+    @Query private var bauten: [Revierbau]
     @State private var ausgewaehlt: Sichtung?
 
     var body: some View {
@@ -15,8 +16,12 @@ struct KarteView: View {
             return SpielKarte.Punkt(id: s.occurrenceID, titel: s.vernacularName,
                                     koordinate: CLLocationCoordinate2D(latitude: b, longitude: l))
         }
+        let ausbauPunkte = bauten.compactMap { b -> SpielKarte.Punkt? in
+            guard let a = b.ausbau, let mitte = Revierausbau.mitte(b.kachel) else { return nil }
+            return SpielKarte.Punkt(id: "ausbau-" + b.kennung, titel: a.name, koordinate: mitte)
+        }
         NavigationStack {
-            SpielKarte(punkte: punkte, reviere: Array(staende.values),
+            SpielKarte(punkte: punkte + ausbauPunkte, reviere: Array(staende.values),
                        kartenstil: spielerAlle.first?.kartenstil ?? "spiel") { id in
                 ausgewaehlt = sichtungen.first { $0.occurrenceID == id }
             }
@@ -56,8 +61,19 @@ struct KarteView: View {
                     }
                 }
             }
-            Text("\(gesamt) Gebiete erkundet · \(foerster)× Revierförster")
+            Text("\(gesamt) Gebiete erkundet · \(foerster)× Revierförster · \(bauten.count)× ausgebaut")
                 .font(.caption).foregroundStyle(.secondary)
+            if let ort = standort.letzterOrt {
+                let hierBauten = Revierausbau.im(Kachel(ort.coordinate).kennung, bauten: bauten)
+                if !hierBauten.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(hierBauten) { a in
+                            Image(systemName: a.symbol).foregroundStyle(a.farbe)
+                        }
+                    }
+                    .font(.caption)
+                }
+            }
             HStack(spacing: 10) {
                 legende(UIColor(red: 0.95, green: 0.75, blue: 0.30, alpha: 1), "Entdecker 1–4")
                 legende(UIColor(red: 0.30, green: 0.75, blue: 0.95, alpha: 1), "Kenner 5–14")

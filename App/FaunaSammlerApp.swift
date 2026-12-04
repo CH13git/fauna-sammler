@@ -11,7 +11,7 @@ struct FaunaSammlerApp: App {
                 .environmentObject(standort)
                 .onAppear { standort.start() }
         }
-        .modelContainer(for: [Sichtung.self, Bonus.self, Spieler.self, Erinnerung.self])
+        .modelContainer(for: [Sichtung.self, Bonus.self, Spieler.self, Erinnerung.self, Revierbau.self])
     }
 }
 

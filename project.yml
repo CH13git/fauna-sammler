@@ -36,8 +36,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.ch13git.faunasammler
         PRODUCT_NAME: FaunaSammler
-        MARKETING_VERSION: "0.9"
-        CURRENT_PROJECT_VERSION: "10"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "11"
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_CFBundleDisplayName: "Fauna-Sammler"

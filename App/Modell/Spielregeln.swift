@@ -43,7 +43,8 @@ enum Spielregeln {
                          mitSchluessel: Bool = false,
                          stadium: Lebensstadium = .erwachsen,
                          sterne: Int? = nil,
-                         fotoSterne: Int? = nil) -> Ergebnis {
+                         fotoSterne: Int? = nil,
+                         revierBonus: (anteil: Double, grund: String?) = (0, nil)) -> Ergebnis {
         if haustier {
             return Ergebnis(ep: 0, gruende: ["Haus- oder Zootier: gespeichert, aber ohne EP"])
         }
@@ -80,6 +81,11 @@ enum Spielregeln {
             let bonus = Int((Double(ep) * schluesselBonus).rounded())
             ep += bonus
             gruende.append("Mit Fragenschlüssel bestimmt: +\(bonus) EP (+50 %)")
+        }
+        if revierBonus.anteil > 0, let grund = revierBonus.grund {
+            let bonus = Int((Double(ep) * revierBonus.anteil).rounded())
+            ep += bonus
+            gruende.append("\(grund) im Revier: +\(bonus) EP")
         }
         if let st = fotoSterne, st >= 2 {
             let anteil = st == 3 ? 0.25 : 0.10

@@ -61,6 +61,26 @@ enum Belohnungen {
             }
         }
 
+        for exp in Expedition.alle {
+            for a in exp.abschnitte where exp.fertig(a, sichtungen: sichtungen) {
+                let kennung = Expedition.bonusKennung(exp, abschnitt: a.id)
+                guard !vorhanden.contains(kennung) else { continue }
+                let text = "\(exp.name): \(a.titel)"
+                kontext.insert(Bonus(kennung: kennung, grund: text, ep: a.ep))
+                neu.append(Vergabe(text: text, ep: a.ep, symbol: exp.symbol, wildmark: a.wildmark))
+                spieler?.marken += a.wildmark
+            }
+            let fertigKennung = Expedition.abschlussKennung(exp)
+            if exp.erledigt(sichtungen) == exp.abschnitte.count, !vorhanden.contains(fertigKennung) {
+                let text = "Expedition abgeschlossen: \(exp.name)"
+                kontext.insert(Bonus(kennung: fertigKennung, grund: text, ep: exp.abschlussEP))
+                neu.append(Vergabe(text: text, ep: exp.abschlussEP, symbol: "flag.checkered",
+                                   wildmark: exp.abschlussWM))
+                spieler?.marken += exp.abschlussWM
+                spieler?.merke(text)
+            }
+        }
+
         if !neu.isEmpty { try? kontext.save() }
         return neu
     }

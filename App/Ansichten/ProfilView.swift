@@ -83,9 +83,24 @@ struct ProfilView: View {
 
             Section("Sammeln und Ausgeben") {
                 NavigationLink {
+                    ExpeditionenView()
+                } label: {
+                    Label("Expeditionen", systemImage: "map")
+                }
+                NavigationLink {
                     ZieleView()
                 } label: {
                     Label("Ziele: Tiefe, Breite, Treue", systemImage: "target")
+                }
+                NavigationLink {
+                    RevierAusbauView()
+                } label: {
+                    Label("Revier ausbauen", systemImage: "hammer")
+                }
+                NavigationLink {
+                    AvatarView()
+                } label: {
+                    Label("Mein Forscher", systemImage: "person.crop.square")
                 }
                 NavigationLink {
                     SaisonView()

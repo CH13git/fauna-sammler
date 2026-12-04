@@ -10,6 +10,7 @@ struct NeueSichtungView: View {
     @EnvironmentObject private var standort: Standort
     @Query private var bestehende: [Sichtung]
     @Query private var spielerAlle: [Spieler]
+    @Query private var bauten: [Revierbau]
 
     @State private var kameraOffen = false
     @State private var mediathekAuswahl: PhotosPickerItem?
@@ -67,7 +68,12 @@ struct NeueSichtungView: View {
         return Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
                                     zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel,
                                     stadium: stadium, sterne: katalogEintrag(taxon)?.sterne,
-                                    fotoSterne: fotoBewertung?.sterne)
+                                    fotoSterne: fotoBewertung?.sterne,
+                                    revierBonus: revierBonus)
+    }
+
+    private var revierBonus: (anteil: Double, grund: String?) {
+        Revierausbau.bonus(taxon: taxon, ort: ort, haustier: haustier, bauten: bauten)
     }
 
     var body: some View {
@@ -341,9 +347,8 @@ struct NeueSichtungView: View {
     private func speichern() {
         guard let bild, let taxon else { return }
         let spieler = self.spieler
-        let ep = Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
-                                      zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel,
-                                    stadium: stadium, sterne: katalogEintrag(taxon)?.sterne)
+        // Dieselbe Rechnung wie in der Vorschau, damit nichts auseinanderläuft.
+        guard let ep = vorschau else { return }
         let id = UUID().uuidString.lowercased()
         let datei = FotoAblage.speichere(bild, name: id)
 

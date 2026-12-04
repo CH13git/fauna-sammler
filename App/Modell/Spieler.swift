@@ -20,6 +20,11 @@ final class Spieler {
     /// Meilensteine mit Datum, neueste zuerst angezeigt.
     var meilensteine: [String]
     var meilensteinDaten: [Date]
+    /// Forscher-Avatar (siehe `Ausstattung`). Mit Vorgabewerten, damit alte Spielstände weiterlaufen.
+    var avatarKopf: String = "kopf-keiner"
+    var avatarKoerper: String = "koerper-shirt"
+    var avatarHand: String = "hand-keine"
+    var avatarHintergrund: String = "grund-wiese"
 
     init() {
         marken = 0
@@ -33,6 +38,30 @@ final class Spieler {
         haptikAn = true
         meilensteine = []
         meilensteinDaten = []
+        avatarKopf = Ausstattung.standard(.kopf)
+        avatarKoerper = Ausstattung.standard(.koerper)
+        avatarHand = Ausstattung.standard(.hand)
+        avatarHintergrund = Ausstattung.standard(.hintergrund)
+    }
+
+    /// Setzt ein Ausstattungsstück, wenn es gekauft (oder kostenlos) ist.
+    func trage(_ stueck: Ausstattung) {
+        guard stueck.preis == 0 || hat(stueck.id) else { return }
+        switch stueck.platz {
+        case .kopf: avatarKopf = stueck.id
+        case .koerper: avatarKoerper = stueck.id
+        case .hand: avatarHand = stueck.id
+        case .hintergrund: avatarHintergrund = stueck.id
+        }
+    }
+
+    func traegt(_ platz: Ausstattung.Platz) -> String {
+        switch platz {
+        case .kopf: return avatarKopf
+        case .koerper: return avatarKoerper
+        case .hand: return avatarHand
+        case .hintergrund: return avatarHintergrund
+        }
     }
 
     static func laden(_ kontext: ModelContext) -> Spieler {
