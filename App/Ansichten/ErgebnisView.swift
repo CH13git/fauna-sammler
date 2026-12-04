@@ -200,6 +200,7 @@ struct ErgebnisView: View {
 
     // MARK: Ablauf
 
+    @MainActor
     private func aufdecken() async {
         for s in 1...max(schritte, 1) {
             try? await Task.sleep(for: .milliseconds(s == 1 ? 350 : 260))
@@ -219,6 +220,7 @@ struct ErgebnisView: View {
         }
     }
 
+    @MainActor
     private func zaehle() async {
         let ziel = abschluss.epAlles
         guard ziel > 0 else { return }

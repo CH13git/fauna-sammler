@@ -113,51 +113,51 @@ struct Ziel: Identifiable {
         // Tiefe
         Ziel(id: "tiefe-arten", art: .tiefe, name: "Bis zur Art bestimmt", einheit: "Arten",
              symbol: "checkmark.seal", stufen: [10, 25, 50, 100, 200], ep: [100, 200, 350, 600, 1000],
-             wert: { arten($0) }),
+             wert: { liste in Ziel.arten(liste) }),
         Ziel(id: "tiefe-schluessel", art: .tiefe, name: "Mit Fragenschlüssel bestimmt", einheit: "Sichtungen",
              symbol: "list.bullet.indent", stufen: [5, 15, 40, 80], ep: [100, 250, 500, 900],
-             wert: { wild($0).filter { $0.identificationRemarks.contains("Fragenschlüssel") }.count }),
+             wert: { liste in Ziel.wild(liste).filter { s in s.identificationRemarks.contains("Fragenschlüssel") }.count }),
         Ziel(id: "tiefe-geprueft", art: .tiefe, name: "Von Experten geprüft", einheit: "Sichtungen",
              symbol: "person.crop.circle.badge.checkmark", stufen: [1, 5, 20], ep: [100, 300, 700],
-             wert: { wild($0).filter { $0.identificationVerificationStatus == "verified" }.count }),
+             wert: { liste in Ziel.wild(liste).filter { s in s.identificationVerificationStatus != "unverified" }.count }),
         Ziel(id: "tiefe-stadien", art: .tiefe, name: "Entwicklungsstufen dokumentiert", einheit: "Stufen",
              symbol: "arrow.triangle.branch", stufen: [5, 15, 30], ep: [150, 350, 700],
-             wert: { s in
-                 Set(wild(s).compactMap { d -> String? in
-                     guard let st = d.lifeStage, st != Lebensstadium.erwachsen.rawValue else { return nil }
-                     return d.scientificName + "|" + st
+             wert: { liste in
+                 Set(Ziel.wild(liste).compactMap { s -> String? in
+                     guard let st = s.lifeStage, st != Lebensstadium.erwachsen.rawValue else { return nil }
+                     return s.scientificName + "|" + st
                  }).count
              }),
 
         // Breite
         Ziel(id: "breite-ordnungen", art: .breite, name: "Verschiedene Ordnungen", einheit: "Ordnungen",
              symbol: "square.stack.3d.up", stufen: [5, 12, 20, 30], ep: [150, 300, 600, 1000],
-             wert: { Set(wild($0).compactMap(\.ordnung)).count }),
+             wert: { liste in Set(Ziel.wild(liste).compactMap(\.ordnung)).count }),
         Ziel(id: "breite-klassen", art: .breite, name: "Verschiedene Tierklassen", einheit: "Klassen",
              symbol: "square.grid.2x2", stufen: [3, 5, 8], ep: [150, 400, 900],
-             wert: { Set(wild($0).compactMap(\.klasse)).count }),
+             wert: { liste in Set(Ziel.wild(liste).compactMap(\.klasse)).count }),
         Ziel(id: "breite-familien", art: .breite, name: "Verschiedene Familien", einheit: "Familien",
              symbol: "rectangle.3.group", stufen: [10, 30, 60, 120], ep: [150, 350, 700, 1200],
-             wert: { Set(wild($0).compactMap(\.familie)).count }),
+             wert: { liste in Set(Ziel.wild(liste).compactMap(\.familie)).count }),
         Ziel(id: "breite-reviere", art: .breite, name: "Verschiedene Orte", einheit: "Orte",
              symbol: "map", stufen: [3, 10, 25], ep: [100, 300, 700],
-             wert: { reviere($0) }),
+             wert: { liste in Ziel.reviere(liste) }),
 
         // Treue
         Ziel(id: "treue-monate", art: .treue, name: "Monate in Folge am gleichen Ort", einheit: "Monate",
              symbol: "calendar.badge.clock", stufen: [2, 3, 6, 12], ep: [150, 300, 800, 1500],
-             wert: { treueMonate($0).monate }),
+             wert: { liste in Ziel.treueMonate(liste).monate }),
         Ziel(id: "treue-jahr", art: .treue, name: "Monate überhaupt gesammelt", einheit: "Monate",
              symbol: "calendar", stufen: [3, 6, 12], ep: [100, 300, 800],
-             wert: { monate($0) }),
+             wert: { liste in Ziel.monate(liste) }),
         Ziel(id: "treue-wiederkehr", art: .treue, name: "Dieselbe Art zu zwei Jahreszeiten", einheit: "Arten",
              symbol: "arrow.triangle.2.circlepath", stufen: [3, 10, 25], ep: [150, 400, 900],
-             wert: { s in
+             wert: { liste in
                  let cal = Calendar.current
                  var jahreszeiten: [String: Set<Int>] = [:]
-                 for d in wild(s) where d.rang == .art {
-                     let m = cal.component(.month, from: d.eventDate)
-                     jahreszeiten[d.scientificName, default: []].insert((m % 12) / 3)
+                 for s in Ziel.wild(liste) where s.rang == .art {
+                     let m = cal.component(.month, from: s.eventDate)
+                     jahreszeiten[s.scientificName, default: []].insert((m % 12) / 3)
                  }
                  return jahreszeiten.values.filter { $0.count >= 2 }.count
              }),
