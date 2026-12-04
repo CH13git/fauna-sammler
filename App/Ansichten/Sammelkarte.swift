@@ -252,3 +252,58 @@ struct Kartenstufe {
                                             endPoint: .bottomTrailing))
     }
 }
+
+/// Karte für eigene Funde, die im Lexikon keinen Eintrag haben: grob bestimmte Tiere
+/// (nur bis Familie oder Ordnung) und selbst eingetippte Namen. Vorne das eigene Foto.
+struct EigeneKarte: View {
+    let sichtung: Sichtung
+    let anzahl: Int
+    var breite: CGFloat = 150
+
+    @State private var erschienen = false
+
+    private var gruppe: Tiergruppe { Tiergruppe.fuer(sichtung) }
+    private var hoehe: CGFloat { breite * 1.45 }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                LinearGradient(colors: [gruppe.farbe.opacity(0.85), gruppe.dunkel],
+                               startPoint: .top, endPoint: .bottom)
+                if let bild = FotoAblage.vorschau(sichtung.associatedMedia) {
+                    Image(uiImage: bild)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: gruppe.symbol)
+                        .font(.system(size: breite * 0.35))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+            }
+            .frame(height: hoehe * 0.66)
+            .clipped()
+
+            VStack(spacing: 2) {
+                Text(sichtung.vernacularName)
+                    .font(.system(size: breite * 0.095, weight: .bold, design: .rounded))
+                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+                Text("\(sichtung.rang.deutsch)\(anzahl > 1 ? " · \(anzahl)×" : "")")
+                    .font(.system(size: breite * 0.062))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.secondarySystemGroupedBackground))
+        }
+        .frame(width: breite, height: hoehe)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(gruppe.dunkel, style: StrokeStyle(lineWidth: 2.5, dash: [5, 3]))
+        )
+        .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+        .scaleEffect(erschienen ? 1 : 0.85)
+        .opacity(erschienen ? 1 : 0)
+        .task { withAnimation(.easeOut(duration: 0.25)) { erschienen = true } }
+    }
+}

@@ -22,16 +22,19 @@ struct KampfView: View {
     }
     private var teamGroesse: Int { min(6, 1 + level / 3) }
 
-    /// Eigene Tiere (nur bis zur Art bestimmt), Kartenstufe aus der Zahl der Sichtungen.
+    /// Eigene Tiere. Es kämpfen **alle** gesehenen Tiere mit, auch grob bestimmte: wer nur bis
+    /// zur Familie gekommen ist, hat ein etwas schwächeres Tier, weil weniger über es bekannt ist.
     private var sammlung: [(taxon: Taxon, stufe: Int, sterne: Int)] {
-        let wild = sichtungen.filter { !$0.istHaustierOderZoo && $0.rang == .art }
+        let wild = sichtungen.filter { !$0.istHaustierOderZoo }
         let gruppen = Dictionary(grouping: wild, by: \.scientificName)
         return gruppen.values.compactMap { liste in
             guard let s = liste.first else { return nil }
-            let t = Taxon(wissenschaftlich: s.scientificName, deutsch: s.vernacularName, rang: .art, reich: s.reich,
+            let t = Taxon(wissenschaftlich: s.scientificName, deutsch: s.vernacularName, rang: s.rang, reich: s.reich,
                           stamm: s.stamm, klasse: s.klasse, ordnung: s.ordnung, familie: s.familie, gattung: s.gattung)
             let sterne = ArtenKatalog.geteilt.eintrag(fuer: s.scientificName)?.sterne ?? 1
-            return (t, min(5, liste.count), sterne)
+            // Grob bestimmte Tiere starten eine Stufe niedriger, mindestens aber auf Stufe 1.
+            let abschlag = s.rang == .art ? 0 : (s.rang == .gattung ? 0 : 1)
+            return (t, max(1, min(5, liste.count) - abschlag), sterne)
         }.sorted { $0.taxon.deutsch < $1.taxon.deutsch }
     }
 
@@ -53,7 +56,7 @@ struct KampfView: View {
 
                 Section {
                     if sammlung.isEmpty {
-                        Text("Noch keine Tiere bis zur Art bestimmt. Erst sammeln, dann kämpfen!")
+                        Text("Noch keine Tiere gesammelt. Erst fotografieren, dann kämpfen!")
                             .foregroundStyle(.secondary)
                     }
                     ForEach(sammlung, id: \.taxon.wissenschaftlich) { eintrag in
@@ -67,7 +70,8 @@ struct KampfView: View {
                                 Image(systemName: drin ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(drin ? Color.green : Color.secondary)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(eintrag.taxon.deutsch) · Stufe \(eintrag.stufe)").foregroundStyle(.primary)
+                                    Text("\(eintrag.taxon.deutsch) · \(eintrag.taxon.rang.deutsch) · Stufe \(eintrag.stufe)")
+                                        .foregroundStyle(.primary)
                                     WerteZeile(werte: w)
                                 }
                             }
@@ -76,7 +80,7 @@ struct KampfView: View {
                 } header: {
                     Text("Dein Team")
                 } footer: {
-                    Text("Mehr Plätze im Team gibt es alle 3 Level. Jede weitere Sichtung einer Art macht sie stärker (bis Stufe 5).")
+                    Text("Mehr Plätze im Team gibt es alle 3 Level. Jede weitere Sichtung einer Art macht sie stärker (bis Stufe 5). Grob bestimmte Tiere kämpfen mit, aber eine Stufe schwächer.")
                 }
 
                 Section("Wilde Tiere") {

@@ -6,12 +6,24 @@ import SwiftData
 struct SammelheftView: View {
     @Query private var sichtungen: [Sichtung]
 
-    @State private var nachThema = false
+    @State private var modus: Heftmodus = .gruppen
     @State private var seite = Tiergruppe.voegel.id
     @State private var thema = Sammelthema.alle[0].id
     @State private var nurFehlende = false
     @State private var suche = ""
     @State private var steckbrief: ArtEintrag?
+
+    enum Heftmodus: String, CaseIterable, Identifiable {
+        case gruppen, themen, meine
+        var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .gruppen: return "Tiergruppen"
+            case .themen: return "Themen"
+            case .meine: return "Meine Funde"
+            }
+        }
+    }
 
     private var katalog: [ArtEintrag] { ArtenKatalog.geteilt.eintraege }
 
@@ -32,19 +44,48 @@ struct SammelheftView: View {
         return d
     }
 
+    /// Letzte Sichtung je Art, für die Reihenfolge im eigenen Ordner.
+    private var letzte: [String: Date] {
+        var d: [String: Date] = [:]
+        for s in sichtungen where !s.istHaustierOderZoo {
+            if let alt = d[s.scientificName] { d[s.scientificName] = max(alt, s.eventDate) }
+            else { d[s.scientificName] = s.eventDate }
+        }
+        return d
+    }
+
+    /// Eigene Funde, die im Lexikon keinen Eintrag haben: grob bestimmte Tiere und selbst
+    /// eingetippte Namen. Sie bekommen eine eigene Karte, damit im Ordner nichts fehlt.
+    private var eigeneOhneEintrag: [Sichtung] {
+        let katalogNamen = Set(katalog.map(\.art))
+        var gesehen = Set<String>()
+        var liste: [Sichtung] = []
+        for s in sichtungen.sorted(by: { $0.eventDate > $1.eventDate })
+        where !s.istHaustierOderZoo && !katalogNamen.contains(s.scientificName) {
+            if gesehen.insert(s.scientificName).inserted { liste.append(s) }
+        }
+        return liste
+    }
+
     private var aktuelleListe: [ArtEintrag] {
         let basis: [ArtEintrag]
-        if nachThema {
+        switch modus {
+        case .themen:
             let t = Sammelthema.alle.first { $0.id == thema } ?? Sammelthema.alle[0]
             basis = katalog.filter(t.passt)
-        } else {
+        case .gruppen:
             let g = Tiergruppe.nach(seite)
             basis = katalog.filter { Tiergruppe.fuer($0).id == g.id }
+        case .meine:
+            let zahlen = anzahlen
+            let wann = letzte
+            basis = katalog.filter { (zahlen[$0.art] ?? 0) > 0 }
+                .sorted { (wann[$0.art] ?? .distantPast) > (wann[$1.art] ?? .distantPast) }
         }
         let suchbegriff = suche.trimmingCharacters(in: .whitespaces).lowercased()
         let zahlen = anzahlen
         return basis.filter { e in
-            if nurFehlende && (zahlen[e.art] ?? 0) > 0 { return false }
+            if nurFehlende && modus != .meine && (zahlen[e.art] ?? 0) > 0 { return false }
             guard !suchbegriff.isEmpty else { return true }
             return e.name.lowercased().contains(suchbegriff) || e.art.lowercased().contains(suchbegriff)
         }
@@ -70,11 +111,18 @@ struct SammelheftView: View {
                                 steckbrief = e
                             }
                         }
+                        if modus == .meine {
+                            ForEach(eigeneOhneEintrag) { s in
+                                EigeneKarte(sichtung: s, anzahl: zahlen[s.scientificName] ?? 1, breite: 150)
+                            }
+                        }
                     }
                     .padding(.horizontal, 12)
 
-                    if liste.isEmpty {
-                        Text("Auf dieser Seite ist gerade nichts zu sehen.")
+                    if liste.isEmpty && !(modus == .meine && !eigeneOhneEintrag.isEmpty) {
+                        Text(modus == .meine
+                             ? "Noch keine eigenen Funde. Fotografiere dein erstes Tier."
+                             : "Auf dieser Seite ist gerade nichts zu sehen.")
                             .foregroundStyle(.secondary).padding()
                     }
                 }
@@ -103,7 +151,11 @@ struct SammelheftView: View {
     // MARK: Bausteine
 
     private var farbe: Color {
-        nachThema ? (Sammelthema.alle.first { $0.id == thema }?.farbe ?? .green) : Tiergruppe.nach(seite).farbe
+        switch modus {
+        case .themen: return Sammelthema.alle.first { $0.id == thema }?.farbe ?? .green
+        case .gruppen: return Tiergruppe.nach(seite).farbe
+        case .meine: return Color(red: 0.36, green: 0.72, blue: 0.46)
+        }
     }
 
     private var hintergrund: some View {
@@ -114,19 +166,20 @@ struct SammelheftView: View {
     }
 
     private var umschalter: some View {
-        Picker("", selection: $nachThema) {
-            Text("Tiergruppen").tag(false)
-            Text("Themen").tag(true)
+        Picker("", selection: $modus) {
+            ForEach(Heftmodus.allCases) { m in Text(m.name).tag(m) }
         }
         .pickerStyle(.segmented)
         .padding(.horizontal, 12)
-        .onChange(of: nachThema) { _, _ in Klang.tippen() }
+        .onChange(of: modus) { _, _ in Klang.tippen() }
     }
 
     private var seitenReiter: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                if nachThema {
+                if modus == .meine {
+                    EmptyView()
+                } else if modus == .themen {
                     ForEach(Sammelthema.alle) { t in
                         reiter(name: t.name, symbol: t.symbol, farbe: t.farbe, aktiv: t.id == thema) {
                             thema = t.id
@@ -162,22 +215,33 @@ struct SammelheftView: View {
         .buttonStyle(.plain)
     }
 
+    private var seitenName: String {
+        switch modus {
+        case .themen: return Sammelthema.alle.first { $0.id == thema }?.name ?? ""
+        case .gruppen: return Tiergruppe.nach(seite).name
+        case .meine: return "Meine Funde"
+        }
+    }
+
     private func kopf(gefunden: Int, gesamt: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(nachThema
-                     ? (Sammelthema.alle.first { $0.id == thema }?.name ?? "")
-                     : Tiergruppe.nach(seite).name)
-                    .font(.title2.bold())
+                Text(seitenName).font(.title2.bold())
                 Spacer()
-                Text("\(gefunden) von \(gesamt)")
+                Text(modus == .meine ? "\(gesamt + eigeneOhneEintrag.count) Karten" : "\(gefunden) von \(gesamt)")
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
-            ProgressView(value: Double(gefunden), total: Double(max(gesamt, 1)))
-                .tint(farbe)
-            if nachThema, let t = Sammelthema.alle.first(where: { $0.id == thema }) {
+            if modus != .meine {
+                ProgressView(value: Double(gefunden), total: Double(max(gesamt, 1)))
+                    .tint(farbe)
+            }
+            if modus == .themen, let t = Sammelthema.alle.first(where: { $0.id == thema }) {
                 Text(t.erklaerung).font(.caption).foregroundStyle(.secondary)
+            }
+            if modus == .meine {
+                Text("Alle Arten, die du selbst gefunden hast, neueste Karten zuerst.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 14)
