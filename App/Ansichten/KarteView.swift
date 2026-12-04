@@ -5,6 +5,7 @@ import CoreLocation
 struct KarteView: View {
     @EnvironmentObject private var standort: Standort
     @Query(sort: \Sichtung.eventDate, order: .reverse) private var sichtungen: [Sichtung]
+    @Query private var spielerAlle: [Spieler]
     @State private var ausgewaehlt: Sichtung?
 
     var body: some View {
@@ -15,7 +16,8 @@ struct KarteView: View {
                                     koordinate: CLLocationCoordinate2D(latitude: b, longitude: l))
         }
         NavigationStack {
-            SpielKarte(punkte: punkte, reviere: Array(staende.values)) { id in
+            SpielKarte(punkte: punkte, reviere: Array(staende.values),
+                       kartenstil: spielerAlle.first?.kartenstil ?? "spiel") { id in
                 ausgewaehlt = sichtungen.first { $0.occurrenceID == id }
             }
             .ignoresSafeArea(edges: .top)

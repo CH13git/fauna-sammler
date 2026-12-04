@@ -101,8 +101,10 @@ struct SichtungZeile: View {
 struct FotoKachel: View {
     let datei: String?
     let groesse: CGFloat
+    @Environment(\.albumrahmen) private var rahmenKennung
 
     var body: some View {
+        let r = Albumrahmen.stil(rahmenKennung)
         Group {
             if let bild = FotoAblage.vorschau(datei) {
                 Image(uiImage: bild).resizable().scaledToFill()
@@ -111,7 +113,11 @@ struct FotoKachel: View {
             }
         }
         .frame(width: groesse, height: groesse)
-        .background(Color.secondary.opacity(0.15))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(r.hintergrund)
+        .clipShape(RoundedRectangle(cornerRadius: r.ecken))
+        .overlay(
+            RoundedRectangle(cornerRadius: r.ecken)
+                .strokeBorder(r.rand, lineWidth: r.breite)
+        )
     }
 }

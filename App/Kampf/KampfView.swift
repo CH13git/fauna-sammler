@@ -228,6 +228,10 @@ struct ArenaView: View {
             }
             .navigationTitle("Kampf")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: kampf.ende) { _, neu in
+                guard let neu else { return }
+                Klang.spiele(neu ? .sieg : .niederlage)
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Aufgeben") { fertig(false) }
@@ -236,7 +240,7 @@ struct ArenaView: View {
             .confirmationDialog("Welches Tier?", isPresented: $wechselOffen) {
                 ForEach(Array(kampf.spieler.enumerated()), id: \.element.id) { i, k in
                     if !k.besiegt && i != kampf.aktivSpieler {
-                        Button(k.name) { kampf.runde(.wechsel(i)) }
+                        Button(k.name) { Klang.tippen(); kampf.runde(.wechsel(i)) }
                     }
                 }
             }
@@ -248,6 +252,7 @@ struct ArenaView: View {
         return VStack(spacing: 8) {
             HStack(spacing: 8) {
                 Button {
+                    Klang.spiele(.schlag)
                     kampf.runde(.angriff)
                 } label: {
                     Label("Angriff", systemImage: "bolt.fill").frame(maxWidth: .infinity)
@@ -255,6 +260,7 @@ struct ArenaView: View {
                 .buttonStyle(.borderedProminent)
                 if let s = ich.werte.spezial {
                     Button {
+                        Klang.spiele(.schlag)
                         kampf.runde(.spezial)
                     } label: {
                         Label(s.rawValue, systemImage: "sparkles").frame(maxWidth: .infinity)

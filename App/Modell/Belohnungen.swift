@@ -1,0 +1,71 @@
+import Foundation
+import SwiftData
+
+/// Vergibt Belohnungen, die sich aus dem gesamten Album ergeben: Zielstufen, Saison-Aufgaben,
+/// Saison-Abzeichen. Jede Belohnung hängt an einer eindeutigen Kennung in `Bonus`, deshalb kann
+/// sie nur einmal kommen. Wird nach jeder gespeicherten Sichtung aufgerufen.
+enum Belohnungen {
+    struct Vergabe: Identifiable {
+        let id = UUID()
+        let text: String
+        let ep: Int
+        let symbol: String
+    }
+
+    @discardableResult
+    static func pruefe(kontext: ModelContext, sichtungen: [Sichtung], spieler: Spieler?) -> [Vergabe] {
+        let vorhanden = Set(((try? kontext.fetch(FetchDescriptor<Bonus>())) ?? []).map(\.kennung))
+        var neu: [Vergabe] = []
+        let jahr = Calendar.current.component(.year, from: Date())
+
+        for ziel in Ziel.alle {
+            let stufe = ziel.stand(sichtungen).stufe
+            guard stufe > 0 else { continue }
+            for s in 1...stufe {
+                let kennung = Ziel.bonusKennung(ziel, stufe: s)
+                guard !vorhanden.contains(kennung) else { continue }
+                let ep = ziel.ep[min(s - 1, ziel.ep.count - 1)]
+                let text = "\(ziel.art.name): \(ziel.name), \(ziel.stufen[s - 1]) \(ziel.einheit)"
+                kontext.insert(Bonus(kennung: kennung, grund: text, ep: ep))
+                neu.append(Vergabe(text: text, ep: ep, symbol: ziel.symbol))
+                spieler?.merke(text)
+            }
+        }
+
+        for saison in Saison.alle where saison.laeuft() {
+            var alleFertig = true
+            for a in saison.aufgaben {
+                let stand = Saison.stand(a, sichtungen: sichtungen, saison: saison)
+                guard stand >= a.ziel else { alleFertig = false; continue }
+                let kennung = "saison-\(saison.id)-\(a.id)-\(jahr)"
+                guard !vorhanden.contains(kennung) else { continue }
+                let text = "\(saison.name): \(a.titel)"
+                kontext.insert(Bonus(kennung: kennung, grund: text, ep: a.ep))
+                neu.append(Vergabe(text: text, ep: a.ep, symbol: saison.symbol))
+            }
+            let abzeichen = "saison-abzeichen-\(saison.id)-\(jahr)"
+            if alleFertig, !vorhanden.contains(abzeichen) {
+                let text = "Abzeichen „\(saison.abzeichen)“ (\(saison.name) \(jahr))"
+                kontext.insert(Bonus(kennung: abzeichen, grund: text, ep: 300))
+                neu.append(Vergabe(text: text, ep: 300, symbol: "rosette"))
+                spieler?.merke(text)
+            }
+        }
+
+        if !neu.isEmpty { try? kontext.save() }
+        return neu
+    }
+
+    /// Alle verdienten Saison-Abzeichen (Name der Saison und Jahr), für das Profil.
+    static func saisonAbzeichen(_ boni: [Bonus]) -> [(name: String, jahr: Int)] {
+        boni.compactMap { b in
+            let teile = b.kennung.split(separator: "-")
+            guard b.kennung.hasPrefix("saison-abzeichen-"), teile.count >= 4,
+                  let jahr = Int(teile[teile.count - 1]),
+                  let saison = Saison.alle.first(where: { $0.id == teile[2...(teile.count - 2)].joined(separator: "-") })
+            else { return nil }
+            return (saison.abzeichen, jahr)
+        }
+        .sorted { $0.jahr > $1.jahr }
+    }
+}

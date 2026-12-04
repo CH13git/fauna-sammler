@@ -17,6 +17,7 @@ struct SpielKarte: UIViewRepresentable {
 
     let punkte: [Punkt]
     let reviere: [Revier.Stand]
+    var kartenstil: String = "spiel"
     let ausgewaehlt: (String) -> Void
 
     static let stilURL = URL(string: "https://tiles.openfreemap.org/styles/liberty")!
@@ -34,7 +35,11 @@ struct SpielKarte: UIViewRepresentable {
     }
 
     func updateUIView(_ karte: MLNMapView, context: Context) {
+        let stilNeu = context.coordinator.eltern.kartenstil != kartenstil
         context.coordinator.eltern = self
+        if stilNeu, let style = karte.style {
+            Spielstil.anwenden(auf: style, stil: kartenstil)
+        }
         context.coordinator.aktualisieren()
     }
 
@@ -54,7 +59,7 @@ struct SpielKarte: UIViewRepresentable {
         init(eltern: SpielKarte) { self.eltern = eltern }
 
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
-            Spielstil.anwenden(auf: style)
+            Spielstil.anwenden(auf: style, stil: eltern.kartenstil)
             stilGeladen = true
             letztePunkte = []
             letzteReviere = [:]
@@ -144,48 +149,93 @@ struct SpielKarte: UIViewRepresentable {
 }
 
 /// Färbt die OpenStreetMap-Karte im Stil des Spiels: kräftige Wiesen und Wälder, türkises Wasser,
-/// helle Wege, keine Geschäfte und Werbung.
+/// helle Wege, keine Geschäfte und Werbung. Weitere Stile gibt es in der Werkstatt.
 enum Spielstil {
-    static let wiese = UIColor(red: 0.62, green: 0.85, blue: 0.45, alpha: 1)
-    static let wald = UIColor(red: 0.30, green: 0.66, blue: 0.36, alpha: 1)
-    static let wasser = UIColor(red: 0.33, green: 0.78, blue: 0.86, alpha: 1)
-    static let boden = UIColor(red: 0.93, green: 0.92, blue: 0.80, alpha: 1)
-    static let gebaeude = UIColor(red: 0.86, green: 0.80, blue: 0.70, alpha: 1)
-    static let weg = UIColor(red: 1.00, green: 0.97, blue: 0.88, alpha: 1)
+    struct Palette {
+        let wiese: UIColor
+        let wald: UIColor
+        let wasser: UIColor
+        let boden: UIColor
+        let gebaeude: UIColor
+        let weg: UIColor
+        let wegRand: UIColor
+        /// Beschriftungen hell statt dunkel (für die Nachtkarte).
+        let helleSchrift: Bool
+    }
 
-    static func anwenden(auf style: MLNStyle) {
+    static let spiel = Palette(
+        wiese: UIColor(red: 0.62, green: 0.85, blue: 0.45, alpha: 1),
+        wald: UIColor(red: 0.30, green: 0.66, blue: 0.36, alpha: 1),
+        wasser: UIColor(red: 0.33, green: 0.78, blue: 0.86, alpha: 1),
+        boden: UIColor(red: 0.93, green: 0.92, blue: 0.80, alpha: 1),
+        gebaeude: UIColor(red: 0.86, green: 0.80, blue: 0.70, alpha: 1),
+        weg: UIColor(red: 1.00, green: 0.97, blue: 0.88, alpha: 1),
+        wegRand: UIColor(red: 0.78, green: 0.70, blue: 0.55, alpha: 1),
+        helleSchrift: false)
+
+    /// Dunkle Karte für Touren in der Dämmerung.
+    static let nacht = Palette(
+        wiese: UIColor(red: 0.10, green: 0.22, blue: 0.16, alpha: 1),
+        wald: UIColor(red: 0.07, green: 0.17, blue: 0.13, alpha: 1),
+        wasser: UIColor(red: 0.09, green: 0.21, blue: 0.34, alpha: 1),
+        boden: UIColor(red: 0.08, green: 0.10, blue: 0.13, alpha: 1),
+        gebaeude: UIColor(red: 0.16, green: 0.17, blue: 0.20, alpha: 1),
+        weg: UIColor(red: 0.34, green: 0.35, blue: 0.40, alpha: 1),
+        wegRand: UIColor(red: 0.20, green: 0.21, blue: 0.25, alpha: 1),
+        helleSchrift: true)
+
+    /// Sepia, wie aus einem alten Wanderbuch.
+    static let alt = Palette(
+        wiese: UIColor(red: 0.84, green: 0.81, blue: 0.64, alpha: 1),
+        wald: UIColor(red: 0.70, green: 0.69, blue: 0.50, alpha: 1),
+        wasser: UIColor(red: 0.74, green: 0.78, blue: 0.74, alpha: 1),
+        boden: UIColor(red: 0.93, green: 0.89, blue: 0.78, alpha: 1),
+        gebaeude: UIColor(red: 0.80, green: 0.73, blue: 0.60, alpha: 1),
+        weg: UIColor(red: 0.98, green: 0.95, blue: 0.86, alpha: 1),
+        wegRand: UIColor(red: 0.62, green: 0.55, blue: 0.42, alpha: 1),
+        helleSchrift: false)
+
+    static func palette(_ kennung: String) -> Palette {
+        switch kennung {
+        case "karte-nacht": return nacht
+        case "karte-alt": return alt
+        default: return spiel
+        }
+    }
+
+    static func anwenden(auf style: MLNStyle, stil kennung: String = "spiel") {
+        let p = palette(kennung)
         for layer in style.layers {
             let id = layer.identifier.lowercased()
             switch layer {
             case let l as MLNBackgroundStyleLayer:
-                l.backgroundColor = NSExpression(forConstantValue: boden)
+                l.backgroundColor = NSExpression(forConstantValue: p.boden)
             case let l as MLNFillStyleLayer:
                 if id.contains("water") {
-                    l.fillColor = NSExpression(forConstantValue: wasser)
+                    l.fillColor = NSExpression(forConstantValue: p.wasser)
                 } else if id.contains("wood") || id.contains("forest") {
-                    l.fillColor = NSExpression(forConstantValue: wald)
+                    l.fillColor = NSExpression(forConstantValue: p.wald)
                 } else if id.contains("park") || id.contains("grass") || id.contains("landcover") || id.contains("meadow") {
-                    l.fillColor = NSExpression(forConstantValue: wiese)
+                    l.fillColor = NSExpression(forConstantValue: p.wiese)
                 } else if id.contains("building") {
-                    l.fillColor = NSExpression(forConstantValue: gebaeude)
+                    l.fillColor = NSExpression(forConstantValue: p.gebaeude)
                 } else if id.contains("landuse") || id.contains("residential") {
-                    l.fillColor = NSExpression(forConstantValue: boden)
+                    l.fillColor = NSExpression(forConstantValue: p.boden)
                 }
             case let l as MLNFillExtrusionStyleLayer:
-                l.fillExtrusionColor = NSExpression(forConstantValue: gebaeude)
+                l.fillExtrusionColor = NSExpression(forConstantValue: p.gebaeude)
             case let l as MLNLineStyleLayer:
                 if id.contains("water") || id.contains("river") || id.contains("stream") {
-                    l.lineColor = NSExpression(forConstantValue: wasser)
+                    l.lineColor = NSExpression(forConstantValue: p.wasser)
                 } else if id.contains("road") || id.contains("highway") || id.contains("street") || id.contains("path") {
-                    if id.contains("casing") {
-                        l.lineColor = NSExpression(forConstantValue: UIColor(red: 0.78, green: 0.70, blue: 0.55, alpha: 1))
-                    } else {
-                        l.lineColor = NSExpression(forConstantValue: weg)
-                    }
+                    l.lineColor = NSExpression(forConstantValue: id.contains("casing") ? p.wegRand : p.weg)
                 }
-            case is MLNSymbolStyleLayer:
+            case let l as MLNSymbolStyleLayer:
                 if id.contains("poi") {
                     style.removeLayer(layer)
+                } else if p.helleSchrift {
+                    l.textColor = NSExpression(forConstantValue: UIColor(white: 0.88, alpha: 1))
+                    l.textHaloColor = NSExpression(forConstantValue: UIColor(white: 0.08, alpha: 1))
                 }
             default:
                 break

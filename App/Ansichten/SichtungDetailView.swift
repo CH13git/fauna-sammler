@@ -8,6 +8,7 @@ struct SichtungDetailView: View {
 
     @Environment(\.modelContext) private var kontext
     @Query private var alle: [Sichtung]
+    @Query private var spielerAlle: [Spieler]
     @State private var schluesselOffen = false
     @State private var neueEP: Spielregeln.Ergebnis?
     @State private var pruefungOffen = false
@@ -122,7 +123,11 @@ struct SichtungDetailView: View {
                 sichtung.identificationVerificationStatus = "verifiedByObserver"
                 sichtung.identificationRemarks += "; Expertenprüfung durch Beobachter"
                 sichtung.erfahrungspunkte += Spielregeln.pruefungBonus
+                if !sichtung.istHaustierOderZoo {
+                    (spielerAlle.first ?? Spieler.laden(kontext)).marken += Marken.fuerPruefung
+                }
                 try? kontext.save()
+                Klang.spiele(.neueArt)
             }
         } message: {
             Text("Markiere nur, wenn du die Art an Merkmalen auf dem Foto sicher erkennst und sie mit einer Bestimmungshilfe verglichen hast. Nur solche Sichtungen gehen später als geprüft an GBIF oder iNaturalist.")

@@ -33,6 +33,10 @@ final class Sichtung {
     var associatedMedia: String?
     var license: String
     var occurrenceRemarks: String
+    /// Zusatzfelder aus dem Feldnotizbuch (Werkstatt). Gehen als Darwin-Core-Felder mit in den Export.
+    var habitat: String?
+    var behavior: String?
+    var eventRemarks: String?
 
     // Spiel
     var erfahrungspunkte: Int
@@ -78,6 +82,9 @@ final class Sichtung {
         self.associatedMedia = foto
         self.license = "CC-BY-4.0"
         self.occurrenceRemarks = notiz
+        self.habitat = nil
+        self.behavior = nil
+        self.eventRemarks = nil
         self.erfahrungspunkte = erfahrungspunkte
         self.ausAppKamera = ausAppKamera
         self.istHaustierOderZoo = istHaustierOderZoo
@@ -118,6 +125,9 @@ final class Sichtung {
             ("associatedMedia", associatedMedia ?? ""),
             ("license", license),
             ("occurrenceRemarks", occurrenceRemarks),
+            ("habitat", habitat ?? ""),
+            ("behavior", behavior ?? ""),
+            ("eventRemarks", eventRemarks ?? ""),
         ]
     }
 }

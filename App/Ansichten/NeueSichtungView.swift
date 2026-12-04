@@ -9,6 +9,7 @@ struct NeueSichtungView: View {
     @Environment(\.modelContext) private var kontext
     @EnvironmentObject private var standort: Standort
     @Query private var bestehende: [Sichtung]
+    @Query private var spielerAlle: [Spieler]
 
     @State private var kameraOffen = false
     @State private var mediathekAuswahl: PhotosPickerItem?
@@ -31,8 +32,11 @@ struct NeueSichtungView: View {
     @State private var anzahl = 1
     @State private var stadium: Lebensstadium = .erwachsen
     @State private var notiz = ""
+    @State private var lebensraum = ""
+    @State private var verhalten = ""
+    @State private var wetter = ""
 
-    @State private var gespeichert: Spielregeln.Ergebnis?
+    @State private var abschluss: Abschluss?
 
     @State private var schluesselOffen = false
     @State private var schluesselTaxon: Taxon?
@@ -73,6 +77,7 @@ struct NeueSichtungView: View {
                     schluesselBereich
                     eigeneEingabeBereich
                     fundBereich
+                    notizbuchBereich
                     if let v = vorschau {
                         Section("Erfahrungspunkte") {
                             ForEach(v.gruende, id: \.self) { Text($0).font(.footnote) }
@@ -119,10 +124,11 @@ struct NeueSichtungView: View {
                     uebernehme(b, ausKamera: false, zeit: meta.zeit ?? Date(), ort: meta.ort)
                 }
             }
-            .alert("Gespeichert", isPresented: Binding(get: { gespeichert != nil }, set: { if !$0 { gespeichert = nil; schliessen() } })) {
-                Button("OK") { gespeichert = nil; schliessen() }
-            } message: {
-                Text(gespeichert.map { "+\($0.ep) EP\n" + $0.gruende.joined(separator: "\n") } ?? "")
+            .fullScreenCover(item: $abschluss) { a in
+                ErgebnisView(abschluss: a) {
+                    abschluss = nil
+                    schliessen()
+                }
             }
         }
     }
@@ -270,6 +276,22 @@ struct NeueSichtungView: View {
         }
     }
 
+    /// Zusatzfelder, wenn das Feldnotizbuch in der Werkstatt gekauft ist.
+    @ViewBuilder
+    private var notizbuchBereich: some View {
+        if spielerAlle.first?.hat("werkzeug-notizbuch") == true {
+            Section {
+                TextField("Lebensraum, z. B. Laubwald, Totholz", text: $lebensraum)
+                TextField("Verhalten, z. B. sonnend, fressend", text: $verhalten)
+                TextField("Wetter, z. B. 14 °C, bewölkt", text: $wetter)
+            } header: {
+                Text("Feldnotizbuch")
+            } footer: {
+                Text("Diese drei Angaben gehen als Darwin-Core-Felder habitat, behavior und eventRemarks mit in den Export.")
+            }
+        }
+    }
+
     // MARK: Ablauf
 
     private func uebernehme(_ neu: UIImage, ausKamera: Bool, zeit: Date, ort: CLLocation?) {
@@ -290,8 +312,11 @@ struct NeueSichtungView: View {
         }
     }
 
+    private var spieler: Spieler { spielerAlle.first ?? Spieler.laden(kontext) }
+
     private func speichern() {
         guard let bild, let taxon else { return }
+        let spieler = self.spieler
         let ep = Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
                                       zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel,
                                     stadium: stadium, sterne: katalogEintrag(taxon)?.sterne)
@@ -322,6 +347,13 @@ struct NeueSichtungView: View {
                          istHaustierOderZoo: haustier,
                          occurrenceID: "urn:uuid:" + id)
         s.lifeStage = stadium.rawValue
+        let leer = { (t: String) -> String? in
+            let x = t.trimmingCharacters(in: .whitespaces)
+            return x.isEmpty ? nil : x
+        }
+        s.habitat = leer(lebensraum)
+        s.behavior = leer(verhalten)
+        s.eventRemarks = leer(wetter)
         kontext.insert(s)
         try? kontext.save()
         var gesamt = ep
@@ -330,17 +362,57 @@ struct NeueSichtungView: View {
             let gesammelt = Set((bestehende + [s]).filter { $0.scientificName == e.art }
                 .map { $0.lifeStage ?? Lebensstadium.erwachsen.rawValue })
             let kennung = "kette-\(e.key)"
-            let schonVergeben = (try? kontext.fetchCount(FetchDescriptor<Bonus>(predicate: #Predicate { $0.kennung == kennung }))) ?? 0 > 0
+            let schonVergeben = ((try? kontext.fetchCount(FetchDescriptor<Bonus>(predicate: #Predicate { $0.kennung == kennung }))) ?? 0) > 0
             if kette.count >= 2, !schonVergeben, kette.allSatisfy({ gesammelt.contains($0.rawValue) }) {
                 let b = Bonus(kennung: kennung, grund: "Entwicklungskette vollständig: \(e.name)", ep: Spielregeln.ketteBonus)
                 kontext.insert(b)
                 try? kontext.save()
                 gesamt.ep += b.ep
                 gesamt.gruende.append("Ganze Entwicklungskette gesammelt: +\(b.ep) EP")
+                spieler.marken += Marken.fuerKette
             }
         }
         laendercode(fuer: s)
-        gespeichert = gesamt
+
+        // Forschungsmarken für Qualität, Fundstück als Beifang.
+        let marken = Marken.fuer(rang: taxon.rang, mitSchluessel: mitSchluessel, haustier: haustier)
+        spieler.marken += marken.anzahl
+
+        var fund: Fundstueck?
+        if !haustier, let f = Fundstueck.ziehe(vorhanden: spieler.fundstuecke) {
+            fund = f
+            spieler.fundstuecke.append(f.id)
+        }
+
+        let alleSichtungen = bestehende + [s]
+        let epVorher = bestehende.reduce(0) { $0 + $1.erfahrungspunkte }
+            + ((try? kontext.fetch(FetchDescriptor<Bonus>())) ?? []).reduce(0) { $0 + $1.ep }
+        let belohnungen = Belohnungen.pruefe(kontext: kontext, sichtungen: alleSichtungen, spieler: spieler)
+        let epNachher = epVorher + gesamt.ep + belohnungen.reduce(0) { $0 + $1.ep }
+
+        let neueArt = taxon.rang == .art && !bestehende.contains {
+            !$0.istHaustierOderZoo && $0.scientificName == taxon.wissenschaftlich
+        } && !haustier
+        if neueArt { spieler.merke("Neu im Album: \(taxon.deutsch)") }
+        let stufeVorher = Spielregeln.level(fuer: epVorher)
+        let stufeNachher = Spielregeln.level(fuer: epNachher)
+        if stufeNachher > stufeVorher { spieler.merke("Level \(stufeNachher) erreicht") }
+        try? kontext.save()
+
+        abschluss = Abschluss(name: taxon.deutsch,
+                              wissenschaftlich: taxon.wissenschaftlich,
+                              rang: taxon.rang,
+                              foto: datei,
+                              neueArt: neueArt,
+                              ep: gesamt.ep,
+                              gruende: gesamt.gruende,
+                              marken: marken.anzahl,
+                              markenGrund: marken.grund,
+                              fundstueck: fund,
+                              belohnungen: belohnungen,
+                              levelVorher: stufeVorher,
+                              levelNachher: stufeNachher,
+                              epGesamt: epNachher)
     }
 
     private func katalogEintrag(_ t: Taxon?) -> ArtEintrag? {

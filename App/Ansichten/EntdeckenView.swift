@@ -23,10 +23,73 @@ struct EntdeckenView: View {
     var body: some View {
         NavigationStack {
             List {
+                saisonBereich
                 aufgabenBereich
+                zieleBereich
                 umgebungBereich
             }
             .navigationTitle("Entdecken")
+        }
+    }
+
+    // MARK: Saisons und Ziele
+
+    private var saisonBereich: some View {
+        let laufend = Saison.laufende
+        return Section {
+            ForEach(laufend) { s in
+                let fertig = s.aufgaben.filter { Saison.stand($0, sichtungen: sichtungen, saison: s) >= $0.ziel }.count
+                NavigationLink {
+                    SaisonDetailView(saison: s)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: s.symbol).frame(width: 28).foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(s.name)
+                            ProgressView(value: Double(fertig), total: Double(max(s.aufgaben.count, 1))).tint(.green)
+                            Text("\(fertig) von \(s.aufgaben.count) Aufgaben · bis \(s.zeitraum)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            NavigationLink {
+                SaisonView()
+            } label: {
+                Label(laufend.isEmpty ? "Alle Saisons im Jahr ansehen" : "Alle Saisons", systemImage: "calendar")
+                    .font(.footnote)
+            }
+        } header: {
+            Text(laufend.isEmpty ? "Saisons" : "Saison läuft")
+        } footer: {
+            Text("Saisons sind echte Zeitfenster im Jahr, keine Aktionen mit Countdown. Wer eine verpasst, bekommt sie nächstes Jahr wieder.")
+        }
+    }
+
+    private var zieleBereich: some View {
+        Section {
+            ForEach(Ziel.Art.allCases) { art in
+                let ziele = Ziel.alle(art)
+                let geschafft = ziele.reduce(0) { $0 + $1.stand(sichtungen).stufe }
+                let moeglich = ziele.reduce(0) { $0 + $1.stufen.count }
+                NavigationLink {
+                    ZieleView()
+                } label: {
+                    HStack {
+                        Image(systemName: art.symbol).frame(width: 28).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(art.name)
+                            Text(art.erklaerung).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("\(geschafft)/\(moeglich)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Text("Langfristige Ziele")
+        } footer: {
+            Text("Drei Spielweisen, keine Pflicht: du musst nicht alle verfolgen.")
         }
     }
 
@@ -56,6 +119,7 @@ struct EntdeckenView: View {
                         Button("Abholen") {
                             kontext.insert(Bonus(kennung: a.id, grund: "Wochenaufgabe: \(a.titel)", ep: a.ep))
                             try? kontext.save()
+                            Klang.spiele(.neueArt)
                         }
                         .buttonStyle(.borderedProminent)
                     }
