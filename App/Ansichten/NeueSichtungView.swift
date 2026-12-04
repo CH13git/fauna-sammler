@@ -37,6 +37,7 @@ struct NeueSichtungView: View {
     @State private var wetter = ""
 
     @State private var abschluss: Abschluss?
+    @State private var fotoBewertung: Fotobewertung.Ergebnis?
 
     @State private var schluesselOffen = false
     @State private var schluesselTaxon: Taxon?
@@ -65,7 +66,8 @@ struct NeueSichtungView: View {
         guard let taxon else { return nil }
         return Spielregeln.berechne(taxon: taxon, ausKamera: ausKamera, haustier: haustier,
                                     zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel,
-                                    stadium: stadium, sterne: katalogEintrag(taxon)?.sterne)
+                                    stadium: stadium, sterne: katalogEintrag(taxon)?.sterne,
+                                    fotoSterne: fotoBewertung?.sterne)
     }
 
     var body: some View {
@@ -76,6 +78,7 @@ struct NeueSichtungView: View {
                     erkennungsBereich
                     schluesselBereich
                     eigeneEingabeBereich
+                    fotoBewertungBereich
                     fundBereich
                     notizbuchBereich
                     if let v = vorschau {
@@ -276,6 +279,23 @@ struct NeueSichtungView: View {
         }
     }
 
+    @ViewBuilder
+    private var fotoBewertungBereich: some View {
+        if let b = fotoBewertung {
+            Section {
+                HStack(spacing: 10) {
+                    Text(String(repeating: "★", count: b.sterne) + String(repeating: "☆", count: 3 - b.sterne))
+                        .font(.title3).foregroundStyle(.orange)
+                    Text(b.text).font(.footnote)
+                }
+            } header: {
+                Text("Belegfoto")
+            } footer: {
+                Text("Bewertet werden Schärfe und wie groß das Tier im Bild ist. Beides zählt auch wissenschaftlich, weil nur daran Merkmale nachprüfbar sind. Zwei Sterne geben 10 % mehr EP, drei Sterne 25 %.")
+            }
+        }
+    }
+
     /// Zusatzfelder, wenn das Feldnotizbuch in der Werkstatt gekauft ist.
     @ViewBuilder
     private var notizbuchBereich: some View {
@@ -302,7 +322,11 @@ struct NeueSichtungView: View {
         ergebnis = nil
         gewaehlt = nil
         schluesselTaxon = nil
+        fotoBewertung = nil
         erkennt = true
+        Task {
+            fotoBewertung = await Fotobewertung.bewerte(neu)
+        }
         Task {
             let e = await Erkennung.erkenne(neu)
             ergebnis = e
@@ -354,6 +378,7 @@ struct NeueSichtungView: View {
         s.habitat = leer(lebensraum)
         s.behavior = leer(verhalten)
         s.eventRemarks = leer(wetter)
+        s.fotoSterne = fotoBewertung?.sterne
         kontext.insert(s)
         try? kontext.save()
         var gesamt = ep
@@ -374,9 +399,21 @@ struct NeueSichtungView: View {
         }
         laendercode(fuer: s)
 
-        // Forschungsmarken für Qualität, Fundstück als Beifang.
-        let marken = Marken.fuer(rang: taxon.rang, mitSchluessel: mitSchluessel, haustier: haustier)
+        // WildMark für Qualität, Fundstück als Beifang, Sondermoment mit Glück.
+        var marken = Marken.fuer(rang: taxon.rang, mitSchluessel: mitSchluessel, haustier: haustier,
+                                 fotoSterne: fotoBewertung?.sterne)
         spieler.marken += marken.anzahl
+
+        let moment = Sondermoment.ziehe(s, eintrag: katalogEintrag(taxon))
+        if let moment {
+            s.sondermoment = moment.id
+            gesamt.ep += moment.ep
+            gesamt.gruende.append("\(moment.name): +\(moment.ep) EP")
+            spieler.marken += moment.wildmark
+            marken.anzahl += moment.wildmark
+            marken.grund = [marken.grund, moment.name].compactMap { $0 }.joined(separator: ", ")
+            spieler.merke("Sondermoment: \(moment.name) bei \(taxon.deutsch)")
+        }
 
         var fund: Fundstueck?
         if !haustier, let f = Fundstueck.ziehe(vorhanden: spieler.fundstuecke) {
@@ -409,6 +446,8 @@ struct NeueSichtungView: View {
                               marken: marken.anzahl,
                               markenGrund: marken.grund,
                               fundstueck: fund,
+                              sondermoment: moment,
+                              fotoSterne: fotoBewertung?.sterne,
                               belohnungen: belohnungen,
                               artKey: katalogEintrag(taxon)?.key,
                               artAnzahl: alleSichtungen.filter { !$0.istHaustierOderZoo && $0.scientificName == taxon.wissenschaftlich }.count,

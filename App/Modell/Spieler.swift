@@ -1,7 +1,8 @@
 import Foundation
 import SwiftData
 
-/// Der Spielstand neben den Sichtungen: Forschungsmarken, Fundstücke, Designs, Meilensteine.
+/// Der Spielstand neben den Sichtungen: WildMark, Fundstücke, Designs, Meilensteine.
+/// Die Felder heißen aus Altlastgründen noch `marken`; gemeint ist die WildMark.
 /// Es gibt genau einen Datensatz; `laden(_:)` legt ihn beim ersten Start an.
 @Model
 final class Spieler {

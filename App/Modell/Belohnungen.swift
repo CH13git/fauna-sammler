@@ -10,7 +10,11 @@ enum Belohnungen {
         let text: String
         let ep: Int
         let symbol: String
+        var wildmark: Int = 0
     }
+
+    /// WildMark zu einer EP-Belohnung: etwa ein Zwanzigstel, aufgerundet.
+    static func wildmark(fuer ep: Int) -> Int { max(1, Int((Double(ep) / 20).rounded(.up))) }
 
     @discardableResult
     static func pruefe(kontext: ModelContext, sichtungen: [Sichtung], spieler: Spieler?) -> [Vergabe] {
@@ -26,8 +30,10 @@ enum Belohnungen {
                 guard !vorhanden.contains(kennung) else { continue }
                 let ep = ziel.ep[min(s - 1, ziel.ep.count - 1)]
                 let text = "\(ziel.art.name): \(ziel.name), \(ziel.stufen[s - 1]) \(ziel.einheit)"
+                let wm = wildmark(fuer: ep)
                 kontext.insert(Bonus(kennung: kennung, grund: text, ep: ep))
-                neu.append(Vergabe(text: text, ep: ep, symbol: ziel.symbol))
+                neu.append(Vergabe(text: text, ep: ep, symbol: ziel.symbol, wildmark: wm))
+                spieler?.marken += wm
                 spieler?.merke(text)
             }
         }
@@ -40,14 +46,17 @@ enum Belohnungen {
                 let kennung = "saison-\(saison.id)-\(a.id)-\(jahr)"
                 guard !vorhanden.contains(kennung) else { continue }
                 let text = "\(saison.name): \(a.titel)"
+                let wm = wildmark(fuer: a.ep)
                 kontext.insert(Bonus(kennung: kennung, grund: text, ep: a.ep))
-                neu.append(Vergabe(text: text, ep: a.ep, symbol: saison.symbol))
+                neu.append(Vergabe(text: text, ep: a.ep, symbol: saison.symbol, wildmark: wm))
+                spieler?.marken += wm
             }
             let abzeichen = "saison-abzeichen-\(saison.id)-\(jahr)"
             if alleFertig, !vorhanden.contains(abzeichen) {
                 let text = "Abzeichen „\(saison.abzeichen)“ (\(saison.name) \(jahr))"
                 kontext.insert(Bonus(kennung: abzeichen, grund: text, ep: 300))
-                neu.append(Vergabe(text: text, ep: 300, symbol: "rosette"))
+                neu.append(Vergabe(text: text, ep: 300, symbol: "rosette", wildmark: 30))
+                spieler?.marken += 30
                 spieler?.merke(text)
             }
         }

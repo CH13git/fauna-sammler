@@ -14,6 +14,8 @@ struct Abschluss: Identifiable {
     var marken: Int = 0
     var markenGrund: String?
     var fundstueck: Fundstueck?
+    var sondermoment: Sondermoment?
+    var fotoSterne: Int?
     var belohnungen: [Belohnungen.Vergabe] = []
     /// Lexikon-Eintrag der Art, damit die neue Sammelkarte gezeigt werden kann.
     var artKey: Int?
@@ -28,7 +30,7 @@ struct Abschluss: Identifiable {
     var epAlles: Int { ep + belohnungen.reduce(0) { $0 + $1.ep } }
 }
 
-/// Richtiger Rundenabschluss statt kurzer Meldung: zeigt Art, EP-Aufschlüsselung, Marken,
+/// Richtiger Rundenabschluss statt kurzer Meldung: zeigt Art, EP-Aufschlüsselung, WildMark,
 /// Fundstück, erreichte Ziele und einen Levelaufstieg.
 struct ErgebnisView: View {
     let abschluss: Abschluss
@@ -38,8 +40,37 @@ struct ErgebnisView: View {
     @State private var gezeigteEP = 0
     @State private var huepft = false
 
-    private var schritte: Int { 2 + abschluss.gruende.count + (abschluss.marken > 0 ? 1 : 0)
-        + (abschluss.fundstueck != nil ? 1 : 0) + abschluss.belohnungen.count + (abschluss.levelAufstieg ? 1 : 0) }
+    /// Die Karten, die nach der EP-Aufschlüsselung eine nach der anderen erscheinen.
+    private enum Teil: Identifiable {
+        case moment(Sondermoment)
+        case marken(Int, String?)
+        case fund(Fundstueck)
+        case belohnung(Belohnungen.Vergabe)
+        case level
+
+        var id: String {
+            switch self {
+            case .moment(let m): return "moment-\(m.id)"
+            case .marken: return "marken"
+            case .fund(let f): return "fund-\(f.id)"
+            case .belohnung(let b): return "belohnung-\(b.id)"
+            case .level: return "level"
+            }
+        }
+    }
+
+    private var teile: [Teil] {
+        var t: [Teil] = []
+        if let m = abschluss.sondermoment { t.append(.moment(m)) }
+        if abschluss.marken > 0 { t.append(.marken(abschluss.marken, abschluss.markenGrund)) }
+        if let f = abschluss.fundstueck { t.append(.fund(f)) }
+        t += abschluss.belohnungen.map { Teil.belohnung($0) }
+        if abschluss.levelAufstieg { t.append(.level) }
+        return t
+    }
+
+    /// Stufe 1 = EP-Kopf, danach eine Stufe je Grund, danach eine je Teil.
+    private var erstesTeil: Int { 2 + abschluss.gruende.count }
 
     var body: some View {
         NavigationStack {
@@ -47,12 +78,12 @@ struct ErgebnisView: View {
                 VStack(spacing: 18) {
                     kopf
                     if stufe >= 1 { epKarte }
-                    if abschluss.marken > 0, stufe >= 2 + abschluss.gruende.count { markenKarte }
-                    if let f = abschluss.fundstueck, stufe >= 2 + abschluss.gruende.count + (abschluss.marken > 0 ? 1 : 0) {
-                        fundKarte(f)
+                    ForEach(Array(teile.enumerated()), id: \.element.id) { i, teil in
+                        if stufe >= erstesTeil + i {
+                            teilKarte(teil)
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
                     }
-                    belohnungsKarten
-                    if abschluss.levelAufstieg, stufe >= schritte - 1 { levelKarte }
                 }
                 .padding()
                 .animation(.spring(response: 0.45, dampingFraction: 0.7), value: stufe)
@@ -128,20 +159,65 @@ struct ErgebnisView: View {
         }
     }
 
-    private var markenKarte: some View {
+    @ViewBuilder
+    private func teilKarte(_ teil: Teil) -> some View {
+        switch teil {
+        case .moment(let m): momentKarte(m)
+        case .marken(let n, let grund): markenKarte(n, grund)
+        case .fund(let f): fundKarte(f)
+        case .belohnung(let b): belohnungsKarte(b)
+        case .level: levelKarte
+        }
+    }
+
+    private func momentKarte(_ m: Sondermoment) -> some View {
+        karte {
+            HStack(spacing: 14) {
+                Image(systemName: m.symbol)
+                    .font(.title)
+                    .foregroundStyle(.white)
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(m.farbe))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(m.name).font(.headline)
+                    Text(m.text).font(.caption).foregroundStyle(.secondary)
+                    Text("+\(m.ep) EP · +\(m.wildmark) WM")
+                        .font(.caption.bold()).foregroundStyle(.green)
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private func markenKarte(_ n: Int, _ grund: String?) -> some View {
         karte {
             HStack {
-                Image(systemName: "hexagon.fill").foregroundStyle(.teal)
+                WildMarkZeichen(groesse: 30)
                 VStack(alignment: .leading) {
-                    Text("\(abschluss.marken) Forschungsmarken").font(.headline)
-                    if let g = abschluss.markenGrund {
-                        Text("Für \(g).").font(.caption).foregroundStyle(.secondary)
+                    Text("\(n) WildMark").font(.headline)
+                    if let grund {
+                        Text("Für \(grund).").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
             }
         }
-        .transition(.scale.combined(with: .opacity))
+    }
+
+    private func belohnungsKarte(_ b: Belohnungen.Vergabe) -> some View {
+        karte {
+            HStack {
+                Image(systemName: b.symbol).foregroundStyle(.orange)
+                Text(b.text).font(.subheadline)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("+\(b.ep) EP").font(.subheadline.bold()).foregroundStyle(.green)
+                    if b.wildmark > 0 {
+                        Text("+\(b.wildmark) WM").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
     }
 
     private func fundKarte(_ f: Fundstueck) -> some View {
@@ -162,24 +238,6 @@ struct ErgebnisView: View {
         .transition(.scale.combined(with: .opacity))
     }
 
-    @ViewBuilder
-    private var belohnungsKarten: some View {
-        let versatz = 2 + abschluss.gruende.count + (abschluss.marken > 0 ? 1 : 0) + (abschluss.fundstueck != nil ? 1 : 0)
-        ForEach(Array(abschluss.belohnungen.enumerated()), id: \.element.id) { i, b in
-            if stufe >= versatz + i {
-                karte {
-                    HStack {
-                        Image(systemName: b.symbol).foregroundStyle(.orange)
-                        Text(b.text).font(.subheadline)
-                        Spacer()
-                        Text("+\(b.ep) EP").font(.subheadline.bold()).foregroundStyle(.green)
-                    }
-                }
-                .transition(.move(edge: .trailing).combined(with: .opacity))
-            }
-        }
-    }
-
     private var levelKarte: some View {
         karte {
             VStack(spacing: 6) {
@@ -196,7 +254,6 @@ struct ErgebnisView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .transition(.scale.combined(with: .opacity))
     }
 
     private func karte<Inhalt: View>(@ViewBuilder _ inhalt: () -> Inhalt) -> some View {
@@ -210,20 +267,23 @@ struct ErgebnisView: View {
 
     @MainActor
     private func aufdecken() async {
-        for s in 1...max(schritte, 1) {
-            try? await Task.sleep(for: .milliseconds(s == 1 ? 350 : 260))
-            stufe = s
-            if s == 1 {
-                await zaehle()
-            } else if s == 2 + abschluss.gruende.count, abschluss.marken > 0 {
-                Klang.spiele(.treffer)
-            } else if abschluss.fundstueck != nil,
-                      s == 2 + abschluss.gruende.count + (abschluss.marken > 0 ? 1 : 0) {
-                Klang.spiele(.fundstueck)
-            } else if s == schritte - 1, abschluss.levelAufstieg {
-                Klang.spiele(.levelAuf)
-            } else {
-                Klang.tippen()
+        try? await Task.sleep(for: .milliseconds(350))
+        stufe = 1
+        await zaehle()
+        for i in 0..<abschluss.gruende.count {
+            try? await Task.sleep(for: .milliseconds(240))
+            stufe = 2 + i
+            Klang.tippen()
+        }
+        let liste = teile
+        for (i, teil) in liste.enumerated() {
+            try? await Task.sleep(for: .milliseconds(320))
+            stufe = erstesTeil + i
+            switch teil {
+            case .moment: Klang.spiele(.neueArt)
+            case .fund: Klang.spiele(.fundstueck)
+            case .level: Klang.spiele(.levelAuf)
+            case .marken, .belohnung: Klang.spiele(.treffer)
             }
         }
     }

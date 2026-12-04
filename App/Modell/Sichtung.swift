@@ -39,6 +39,10 @@ final class Sichtung {
     var eventRemarks: String?
 
     // Spiel
+    /// Bewertung des Belegfotos, 1 bis 3 Sterne (siehe `Fotobewertung`).
+    var fotoSterne: Int?
+    /// Kennung eines Sondermoments (siehe `Sondermoment`), falls einer gezogen wurde.
+    var sondermoment: String?
     var erfahrungspunkte: Int
     var ausAppKamera: Bool
     var istHaustierOderZoo: Bool
@@ -85,6 +89,8 @@ final class Sichtung {
         self.habitat = nil
         self.behavior = nil
         self.eventRemarks = nil
+        self.fotoSterne = nil
+        self.sondermoment = nil
         self.erfahrungspunkte = erfahrungspunkte
         self.ausAppKamera = ausAppKamera
         self.istHaustierOderZoo = istHaustierOderZoo

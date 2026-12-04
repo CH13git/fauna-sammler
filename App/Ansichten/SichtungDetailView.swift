@@ -39,6 +39,32 @@ struct SichtungDetailView: View {
                 }
             }
 
+            if let m = Sondermoment.nach(sichtung.sondermoment) {
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: m.symbol)
+                            .font(.title2).foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(m.farbe))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.name).font(.headline)
+                            Text(m.text).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            if let st = sichtung.fotoSterne {
+                Section {
+                    LabeledContent("Belegfoto") {
+                        Text(String(repeating: "★", count: st) + String(repeating: "☆", count: 3 - st))
+                            .foregroundStyle(.orange)
+                    }
+                } footer: {
+                    Text("Bewertet wurden Schärfe und wie groß das Tier im Bild ist.")
+                }
+            }
+
             Section("Bestimmung") {
                 LabeledContent("Name", value: sichtung.vernacularName)
                 LabeledContent("Wissenschaftlich") { Text(sichtung.scientificName).italic() }

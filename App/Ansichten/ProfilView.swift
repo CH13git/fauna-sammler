@@ -98,7 +98,7 @@ struct ProfilView: View {
                     HStack {
                         Label("Werkstatt", systemImage: "hammer")
                         Spacer()
-                        Text("\(sp.marken) Marken").font(.caption).foregroundStyle(.teal)
+                        WildMarkBetrag(betrag: sp.marken, groesse: 15, farbe: .secondary)
                     }
                 }
                 NavigationLink {
@@ -200,13 +200,15 @@ struct ProfilView: View {
                     }
                     .font(.footnote)
                 }
-                DisclosureGroup("So gibt es Forschungsmarken") {
+                DisclosureGroup("So gibt es WildMark") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Bis zur Art bestimmt: \(Marken.fuerArt)")
-                        Text("Fragenschlüssel durchgespielt: \(Marken.fuerSchluessel)")
-                        Text("Sichtung von Experten geprüft: \(Marken.fuerPruefung)")
-                        Text("Vollständige Entwicklungskette: \(Marken.fuerKette)")
-                        Text("Marken gibt es nur für genaue Arbeit, nie für Geld. Es gibt in dieser App nichts zu kaufen.")
+                        Text("Bis zur Art bestimmt: \(Marken.fuerArt) WM, bis zur Gattung: \(Marken.fuerGattung) WM")
+                        Text("Fragenschlüssel durchgespielt: \(Marken.fuerSchluessel) WM")
+                        Text("Sichtung von Experten geprüft: \(Marken.fuerPruefung) WM")
+                        Text("Vollständige Entwicklungskette: \(Marken.fuerKette) WM")
+                        Text("Belegfoto mit drei Sternen: 3 WM, mit zwei Sternen: 1 WM")
+                        Text("Wochenaufgaben, Saisons, Ziele und Kämpfe geben WildMark dazu.")
+                        Text("WildMark gibt es nur für genaue Arbeit. Mit echtem Geld hat sie nichts zu tun, kaufen kann man sie nicht.")
                     }
                     .font(.footnote)
                 }

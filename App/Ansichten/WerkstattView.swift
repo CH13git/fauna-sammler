@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// Die Werkstatt: hier gibt man Forschungsmarken aus. Marken gibt es nur für genaue Arbeit,
+/// Die Werkstatt: hier gibt man WildMark aus. WildMark gibt es nur für genaue Arbeit,
 /// nie für Geld. Alles hier ist Ausstattung oder Aussehen, nichts macht Tiere im Kampf stärker.
 struct WerkstattView: View {
     @Environment(\.modelContext) private var kontext
@@ -16,11 +16,9 @@ struct WerkstattView: View {
         List {
             Section {
                 HStack(spacing: 14) {
-                    Image(systemName: "hexagon.fill")
-                        .font(.largeTitle)
-                        .foregroundStyle(.teal)
+                    WildMarkZeichen(groesse: 40)
                     VStack(alignment: .leading) {
-                        Text("\(sp.marken) Forschungsmarken").font(.title3.bold())
+                        Text("\(sp.marken) WildMark").font(.title3.bold())
                         Text("Insgesamt ausgegeben: \(sp.ausgegebeneMarken)")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -28,7 +26,7 @@ struct WerkstattView: View {
                 }
                 .padding(.vertical, 4)
             } footer: {
-                Text("Marken gibt es für Qualität: \(Marken.fuerArt) für eine Bestimmung bis zur Art, \(Marken.fuerSchluessel) für einen durchgespielten Fragenschlüssel, \(Marken.fuerPruefung) für eine geprüfte Sichtung, \(Marken.fuerKette) für eine vollständige Entwicklungskette. Haus- und Zootiere bringen keine.")
+                Text("WildMark gibt es für Qualität: \(Marken.fuerArt) WM für eine Bestimmung bis zur Art, \(Marken.fuerSchluessel) WM für einen durchgespielten Fragenschlüssel, \(Marken.fuerPruefung) WM für eine geprüfte Sichtung, \(Marken.fuerKette) WM für eine vollständige Entwicklungskette, bis zu 3 WM für ein gutes Belegfoto. Dazu Aufgaben, Saisons, Ziele und Kämpfe. Haus- und Zootiere bringen keine.")
             }
 
             ForEach(WerkstattWare.Art.allCases, id: \.rawValue) { art in
@@ -88,7 +86,10 @@ struct WerkstattView: View {
                 Button {
                     kaufe(ware, sp)
                 } label: {
-                    Label("\(ware.preis)", systemImage: "hexagon.fill")
+                    HStack(spacing: 3) {
+                        WildMarkZeichen(groesse: 14)
+                        Text("\(ware.preis)").font(.subheadline.bold().monospacedDigit())
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(sp.marken < ware.preis)

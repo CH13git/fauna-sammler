@@ -119,7 +119,7 @@ struct LagerView: View {
                 ziel = .werkstatt
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "hexagon.fill")
+                    WildMarkZeichen(groesse: 18)
                     Text("\(spielerAlle.first?.marken ?? 0)").font(.subheadline.bold().monospacedDigit())
                 }
                 .foregroundStyle(.white)

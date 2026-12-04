@@ -8,6 +8,7 @@ struct EntdeckenView: View {
     @EnvironmentObject private var standort: Standort
     @Query private var sichtungen: [Sichtung]
     @Query private var boni: [Bonus]
+    @Query private var spielerAlle: [Spieler]
 
     @State private var treffer: [GBIFUmgebung.Treffer] = []
     @State private var laedt = false
@@ -110,7 +111,8 @@ struct EntdeckenView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(a.titel)
                         ProgressView(value: Double(stand), total: Double(a.ziel)).tint(fertig ? Color.green : Color.accentColor)
-                        Text("\(stand) / \(a.ziel) · \(a.ep) EP").font(.caption).foregroundStyle(.secondary)
+                        Text("\(stand) / \(a.ziel) · \(a.ep) EP · \(Belohnungen.wildmark(fuer: a.ep)) WM")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if abgeholt.contains(a.id) {
@@ -118,6 +120,7 @@ struct EntdeckenView: View {
                     } else if fertig {
                         Button("Abholen") {
                             kontext.insert(Bonus(kennung: a.id, grund: "Wochenaufgabe: \(a.titel)", ep: a.ep))
+                            (spielerAlle.first ?? Spieler.laden(kontext)).marken += Belohnungen.wildmark(fuer: a.ep)
                             try? kontext.save()
                             Klang.spiele(.neueArt)
                         }

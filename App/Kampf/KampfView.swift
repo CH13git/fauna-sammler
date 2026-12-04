@@ -6,6 +6,7 @@ struct KampfView: View {
     @Environment(\.modelContext) private var kontext
     @Query private var sichtungen: [Sichtung]
     @Query private var boni: [Bonus]
+    @Query private var spielerAlle: [Spieler]
 
     @State private var team: Set<String> = []
     @State private var arena: Arena = .wiese
@@ -111,8 +112,12 @@ struct KampfView: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                if besiegt { Image(systemName: "rosette").foregroundStyle(.orange) }
-                                else { Text("\(f.belohnung) EP").font(.caption).foregroundStyle(.secondary) }
+                                if besiegt {
+                                    Image(systemName: "rosette").foregroundStyle(.orange)
+                                } else {
+                                    Text("\(f.belohnung) EP · \(Belohnungen.wildmark(fuer: f.belohnung)) WM")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
                         .disabled(!frei || team.isEmpty)
@@ -150,12 +155,15 @@ struct KampfView: View {
 
     private func belohnen(gewonnen: Bool, figur: Gegnerfigur?, gegner: Int) {
         guard gewonnen else { return }
+        let ep: Int
         if let figur, !boni.contains(where: { $0.kennung == "npc-\(figur.id)" }) {
-            kontext.insert(Bonus(kennung: "npc-\(figur.id)", grund: "\(figur.name) besiegt", ep: figur.belohnung))
+            ep = figur.belohnung
+            kontext.insert(Bonus(kennung: "npc-\(figur.id)", grund: "\(figur.name) besiegt", ep: ep))
         } else {
-            let ep = figur == nil ? 30 * gegner : 20
+            ep = figur == nil ? 30 * gegner : 20
             kontext.insert(Bonus(kennung: "kampf-\(UUID().uuidString)", grund: "Kampf gewonnen", ep: ep))
         }
+        (spielerAlle.first ?? Spieler.laden(kontext)).marken += Belohnungen.wildmark(fuer: ep)
         try? kontext.save()
     }
 }

@@ -42,7 +42,8 @@ enum Spielregeln {
                          bestehende: [Sichtung],
                          mitSchluessel: Bool = false,
                          stadium: Lebensstadium = .erwachsen,
-                         sterne: Int? = nil) -> Ergebnis {
+                         sterne: Int? = nil,
+                         fotoSterne: Int? = nil) -> Ergebnis {
         if haustier {
             return Ergebnis(ep: 0, gruende: ["Haus- oder Zootier: gespeichert, aber ohne EP"])
         }
@@ -79,6 +80,12 @@ enum Spielregeln {
             let bonus = Int((Double(ep) * schluesselBonus).rounded())
             ep += bonus
             gruende.append("Mit Fragenschlüssel bestimmt: +\(bonus) EP (+50 %)")
+        }
+        if let st = fotoSterne, st >= 2 {
+            let anteil = st == 3 ? 0.25 : 0.10
+            let bonus = Int((Double(ep) * anteil).rounded())
+            ep += bonus
+            gruende.append("Belegfoto \(String(repeating: "★", count: st)): +\(bonus) EP")
         }
         if !ausKamera {
             ep = Int((Double(ep) / 2).rounded())
