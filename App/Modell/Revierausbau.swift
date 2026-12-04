@@ -9,11 +9,11 @@ import SwiftUI
 struct Ausbau: Identifiable {
     let id: String
     let name: String
-    let was: String
     let symbol: String
     let preis: Int
     /// Ab dieser Revierstufe kaufbar (siehe `Revier.Stand.stufe`).
     let abStufe: Int
+    let was: String
     /// Welche Funde hier mehr EP bringen.
     let bonusAuf: String
     let bonus: Double

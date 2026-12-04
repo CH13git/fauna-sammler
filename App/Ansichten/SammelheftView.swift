@@ -5,6 +5,7 @@ import SwiftData
 /// Links die Seiten nach Tiergruppe, rechts die Themenseiten.
 struct SammelheftView: View {
     @Query private var sichtungen: [Sichtung]
+    @Query private var spielerAlle: [Spieler]
 
     @State private var modus: Heftmodus = .gruppen
     @State private var seite = Tiergruppe.voegel.id
@@ -14,18 +15,22 @@ struct SammelheftView: View {
     @State private var steckbrief: ArtEintrag?
 
     enum Heftmodus: String, CaseIterable, Identifiable {
-        case gruppen, themen, meine
+        case gruppen, themen, meine, begegnungen
         var id: String { rawValue }
         var name: String {
             switch self {
             case .gruppen: return "Tiergruppen"
             case .themen: return "Themen"
             case .meine: return "Meine Funde"
+            case .begegnungen: return "Begegnungen"
             }
         }
     }
 
     private var katalog: [ArtEintrag] { ArtenKatalog.geteilt.eintraege }
+
+    /// Karten, die man im Kampf gewonnen hat (siehe `Spieler.begegnungen`).
+    private var begegnungen: [String] { spielerAlle.first?.begegnungen ?? [] }
 
     /// Wie oft jede Art gefunden wurde (Haus- und Zootiere zählen nicht).
     private var anzahlen: [String: Int] {
@@ -81,11 +86,15 @@ struct SammelheftView: View {
             let wann = letzte
             basis = katalog.filter { (zahlen[$0.art] ?? 0) > 0 }
                 .sorted { (wann[$0.art] ?? .distantPast) > (wann[$1.art] ?? .distantPast) }
+        case .begegnungen:
+            let liste = begegnungen
+            basis = katalog.filter { liste.contains($0.art) }
         }
         let suchbegriff = suche.trimmingCharacters(in: .whitespaces).lowercased()
         let zahlen = anzahlen
         return basis.filter { e in
-            if nurFehlende && modus != .meine && (zahlen[e.art] ?? 0) > 0 { return false }
+            if nurFehlende && modus == .gruppen || nurFehlende && modus == .themen,
+               (zahlen[e.art] ?? 0) > 0 { return false }
             guard !suchbegriff.isEmpty else { return true }
             return e.name.lowercased().contains(suchbegriff) || e.art.lowercased().contains(suchbegriff)
         }
@@ -106,7 +115,9 @@ struct SammelheftView: View {
 
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 14) {
                         ForEach(liste) { e in
-                            Sammelkarte(eintrag: e, anzahl: zahlen[e.art] ?? 0,
+                            // Begegnungskarten sind aufgedeckt, auch ohne eigenen Fund.
+                            let anz = modus == .begegnungen ? max(1, zahlen[e.art] ?? 0) : (zahlen[e.art] ?? 0)
+                            Sammelkarte(eintrag: e, anzahl: anz,
                                         breite: 150, eigenesFoto: bilder[e.art]) {
                                 steckbrief = e
                             }
@@ -122,7 +133,9 @@ struct SammelheftView: View {
                     if liste.isEmpty && !(modus == .meine && !eigeneOhneEintrag.isEmpty) {
                         Text(modus == .meine
                              ? "Noch keine eigenen Funde. Fotografiere dein erstes Tier."
-                             : "Auf dieser Seite ist gerade nichts zu sehen.")
+                             : (modus == .begegnungen
+                                ? "Noch keine Begegnungskarten. Gewinne einen Kampf gegen wilde Tiere."
+                                : "Auf dieser Seite ist gerade nichts zu sehen."))
                             .foregroundStyle(.secondary).padding()
                     }
                 }
@@ -155,6 +168,7 @@ struct SammelheftView: View {
         case .themen: return Sammelthema.alle.first { $0.id == thema }?.farbe ?? .green
         case .gruppen: return Tiergruppe.nach(seite).farbe
         case .meine: return Color(red: 0.36, green: 0.72, blue: 0.46)
+        case .begegnungen: return Color(red: 0.85, green: 0.47, blue: 0.22)
         }
     }
 
@@ -177,7 +191,7 @@ struct SammelheftView: View {
     private var seitenReiter: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                if modus == .meine {
+                if modus == .meine || modus == .begegnungen {
                     EmptyView()
                 } else if modus == .themen {
                     ForEach(Sammelthema.alle) { t in
@@ -220,6 +234,7 @@ struct SammelheftView: View {
         case .themen: return Sammelthema.alle.first { $0.id == thema }?.name ?? ""
         case .gruppen: return Tiergruppe.nach(seite).name
         case .meine: return "Meine Funde"
+        case .begegnungen: return "Begegnungen"
         }
     }
 
@@ -228,11 +243,12 @@ struct SammelheftView: View {
             HStack {
                 Text(seitenName).font(.title2.bold())
                 Spacer()
-                Text(modus == .meine ? "\(gesamt + eigeneOhneEintrag.count) Karten" : "\(gefunden) von \(gesamt)")
+                Text(modus == .meine ? "\(gesamt + eigeneOhneEintrag.count) Karten"
+                     : (modus == .begegnungen ? "\(gesamt) Karten" : "\(gefunden) von \(gesamt)"))
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
-            if modus != .meine {
+            if modus == .gruppen || modus == .themen {
                 ProgressView(value: Double(gefunden), total: Double(max(gesamt, 1)))
                     .tint(farbe)
             }
@@ -241,6 +257,10 @@ struct SammelheftView: View {
             }
             if modus == .meine {
                 Text("Alle Arten, die du selbst gefunden hast, neueste Karten zuerst.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if modus == .begegnungen {
+                Text("Arten, die du nur im Kampf getroffen hast. Sie zählen nicht als eigene Funde: fotografiere sie, dann kommen sie auch in dein Heft.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

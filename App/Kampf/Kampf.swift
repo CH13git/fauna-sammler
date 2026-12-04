@@ -10,6 +10,11 @@ struct Kaempfer: Identifiable {
     var spezialBenutzt = false
     var panzerAktiv = false
     var ausweichen = false
+    var getarnt = false
+    /// Wie oft das Tier schon gedroht hat (die Wirkung nimmt ab).
+    var gedroht = 0
+    /// Nur für die Anzeige: letzte Veränderung der Lebenspunkte.
+    var letzterSchaden: Double = 0
 
     init(taxon: Taxon, stufe: Int = 1, sterne: Int = 1) {
         self.taxon = taxon
@@ -37,6 +42,40 @@ struct Gegnerfigur: Identifiable {
     private static func s(_ wiss: String, _ de: String, k: String, o: String, f: String, st: String = "Chordata") -> Taxon {
         Taxon(wissenschaftlich: wiss, deutsch: de, rang: .art, stamm: st, klasse: k, ordnung: o, familie: f,
               gattung: String(wiss.split(separator: " ").first ?? ""))
+    }
+
+    /// Was die Figur vor dem Kampf sagt, und wie sie auf Sieg oder Niederlage reagiert.
+    var spruch: String {
+        switch id {
+        case "imkerin": return "Zeig mir, was du über Blütenbesucher weißt!"
+        case "teich": return "Vorsicht, hier ist es rutschig. Und meine Tiere sind schneller als du denkst."
+        case "kaefer": return "Sechs Beine, ein Panzer, keine Angst. Los geht's!"
+        case "nacht": return "Im Dunkeln gelten andere Regeln, Kleiner."
+        case "foersterin": return "Der Wald gehört allen. Aber heute gehört er mir."
+        default: return "Ich habe 40 Jahre geforscht. Überzeug mich."
+        }
+    }
+    /// Spruch, wenn die Figur gewinnt.
+    var spruchSieg: String {
+        switch id {
+        case "imkerin": return "Üb noch ein bisschen. Und pflanz Wildblumen, das hilft uns beiden."
+        case "teich": return "Nächstes Mal schaust du erst, wer da im Schilf sitzt."
+        case "kaefer": return "Unterschätze niemals einen Käfer."
+        case "nacht": return "Gute Nacht. Komm wieder, wenn du nachtaktive Tiere im Team hast."
+        case "foersterin": return "Noch nicht. Aber du warst näher dran, als du denkst."
+        default: return "Weiterforschen. Das ist die einzige Antwort, die ich kenne."
+        }
+    }
+    /// Spruch, wenn die Figur verliert.
+    var spruchNiederlage: String {
+        switch id {
+        case "imkerin": return "Stark! Du weißt mehr über Bienen als die halbe Nachbarschaft."
+        case "teich": return "Alle Achtung. Du darfst jederzeit mit mir durchs Schilf waten."
+        case "kaefer": return "Gewonnen. Hier, mein bester Stein zum Umdrehen gehört dir."
+        case "nacht": return "Du siehst im Dunkeln. Das können nicht viele."
+        case "foersterin": return "Der Wald kennt dich jetzt. Behandle ihn gut."
+        default: return "Beeindruckend. Ich schreibe deinen Namen in mein Buch."
+        }
     }
 
     static let alle: [Gegnerfigur] = [
@@ -84,7 +123,15 @@ struct Gegnerfigur: Identifiable {
 /// Ablauf eines Kampfes, Runde für Runde.
 @MainActor
 final class Kampf: ObservableObject {
-    enum Aktion { case angriff, spezial, wechsel(Int) }
+    /// Die vier Aktionen plus der Tierwechsel. `guete` ist das Ergebnis des Geschick-Balkens
+    /// (0 bis 1) und verstärkt oder schwächt die Aktion.
+    enum Aktion {
+        case angriff(guete: Double)
+        case faehigkeit(guete: Double)
+        case tarnen
+        case drohen
+        case wechsel(Int)
+    }
 
     @Published var spieler: [Kaempfer]
     @Published var gegner: [Kaempfer]
@@ -121,18 +168,31 @@ final class Kampf: ObservableObject {
         return stunde < auf || stunde >= unter
     }
 
-    private func faktor(_ a: Kaempfer, gegen b: Kaempfer) -> (Double, [String]) {
+    func faktor(_ a: Kaempfer, gegen b: Kaempfer) -> (Double, [String]) {
         var f = 1.0
         var gruende: [String] = []
         if a.werte.lebensraum == arena.lebensraum { f *= 1.25; gruende.append("Heimvorteil") }
         if a.werte.lebensraum.schlaegt == b.werte.lebensraum { f *= 1.25; gruende.append("\(a.werte.lebensraum.rawValue) schlägt \(b.werte.lebensraum.rawValue)") }
         if nacht && a.werte.nachtaktiv { f *= 1.25; gruende.append("nachtaktiv") }
         if !nacht && a.werte.nachtaktiv { f *= 0.9 }
+        let kette = a.werte.nahrung.gegen(b.werte.nahrung)
+        if kette != 1.0 {
+            f *= kette
+            if let t = a.werte.nahrung.text(gegen: b.werte.nahrung) { gruende.append(t) }
+        }
         return (f, gruende)
     }
 
+    /// Vorschau für die Anzeige, ohne etwas zu verändern.
+    var hinweis: String? {
+        guard ende == nil, spieler.indices.contains(aktivSpieler), gegner.indices.contains(aktivGegner) else { return nil }
+        let a = spieler[aktivSpieler].werte.nahrung
+        let b = gegner[aktivGegner].werte.nahrung
+        return a.text(gegen: b)
+    }
+
     /// Ein Angriff von a auf b. Gibt neue Werte zurück.
-    private func angreifen(_ a: inout Kaempfer, _ b: inout Kaempfer, spezial: Bool) {
+    private func angreifen(_ a: inout Kaempfer, _ b: inout Kaempfer, spezial: Bool, guete: Double = 0.5) {
         var (f, gruende) = faktor(a, gegen: b)
         var sicher = false
         if spezial, let s = a.werte.spezial, !a.spezialBenutzt {
@@ -162,14 +222,23 @@ final class Kampf: ObservableObject {
             protokoll.append("\(b.name) weicht blitzschnell aus!")
             return
         }
+        if b.getarnt && !sicher {
+            b.getarnt = false
+            protokoll.append("\(a.name) findet \(b.name) nicht: getarnt.")
+            return
+        }
         let ausweichChance = sicher ? 0 : max(0, min(0.25, (b.werte.tempo - a.werte.tempo) / 200))
         if Double.random(in: 0..<1) < ausweichChance {
             protokoll.append("\(b.name) weicht aus.")
             return
         }
-        var schaden = max(3, a.werte.kraft * f - b.werte.abwehr * 0.4) * Double.random(in: 0.85...1.0)
+        // Geschick: 0 = schlecht getimt (×0,7), 1 = genau im grünen Bereich (×1,3).
+        let geschick = 0.7 + 0.6 * min(max(guete, 0), 1)
+        var schaden = max(3, a.werte.kraft * f * geschick - b.werte.abwehr * 0.4) * Double.random(in: 0.9...1.0)
         if b.panzerAktiv { schaden /= 2; b.panzerAktiv = false }
         b.leben -= schaden
+        b.letzterSchaden = schaden
+        if guete > 0.8 { gruende.append("genau getroffen") }
         var zeile = "\(a.name) trifft \(b.name): \(Int(schaden.rounded())) Schaden"
         if !gruende.isEmpty { zeile += " (" + gruende.joined(separator: ", ") + ")" }
         protokoll.append(zeile)
@@ -177,35 +246,55 @@ final class Kampf: ObservableObject {
             a.leben -= 5
             protokoll.append("\(a.name) verliert 5 Lebenspunkte durch Gift.")
         }
-        if b.besiegt { protokoll.append("\(b.name) flieht aus dem Kampf.") }
+        if b.besiegt { protokoll.append("\(b.name) ist k. o. und zieht sich zurück.") }
     }
 
     func runde(_ aktion: Aktion) {
         guard ende == nil else { return }
-        if case .wechsel(let i) = aktion {
+        switch aktion {
+        case .wechsel(let i):
             guard spieler.indices.contains(i), !spieler[i].besiegt else { return }
             aktivSpieler = i
             protokoll.append("Du schickst \(spieler[i].name) in den Kampf.")
             gegnerZug()
             pruefeEnde()
             return
-        }
-        let spezial: Bool = { if case .spezial = aktion { return true } else { return false } }()
-        let spielerZuerst = spieler[aktivSpieler].werte.tempo >= gegner[aktivGegner].werte.tempo
-        if spielerZuerst {
-            spielerZug(spezial)
-            if !gegner[aktivGegner].besiegt && !spieler[aktivSpieler].besiegt { gegnerZug() }
-        } else {
+        case .tarnen:
+            spieler[aktivSpieler].getarnt = true
+            protokoll.append("\(spieler[aktivSpieler].name) verharrt und wird unsichtbar.")
             gegnerZug()
-            if !spieler[aktivSpieler].besiegt && !gegner[aktivGegner].besiegt { spielerZug(spezial) }
+            pruefeEnde()
+            return
+        case .drohen:
+            var g = gegner[aktivGegner]
+            let runter = max(0.6, 1 - 0.2 / Double(spieler[aktivSpieler].gedroht + 1))
+            g.werte.kraft *= runter
+            gegner[aktivGegner] = g
+            spieler[aktivSpieler].gedroht += 1
+            protokoll.append("\(spieler[aktivSpieler].name) macht sich groß und droht. \(g.name) greift vorsichtiger an.")
+            gegnerZug()
+            pruefeEnde()
+            return
+        case .angriff(let guete), .faehigkeit(let guete):
+            let spezial: Bool = { if case .faehigkeit = aktion { return true } else { return false } }()
+            let spielerZuerst = spieler[aktivSpieler].werte.tempo >= gegner[aktivGegner].werte.tempo
+            if spielerZuerst {
+                spielerZug(spezial, guete: guete)
+                if !gegner[aktivGegner].besiegt && !spieler[aktivSpieler].besiegt { gegnerZug() }
+            } else {
+                gegnerZug()
+                if !spieler[aktivSpieler].besiegt && !gegner[aktivGegner].besiegt {
+                    spielerZug(spezial, guete: guete)
+                }
+            }
+            pruefeEnde()
         }
-        pruefeEnde()
     }
 
-    private func spielerZug(_ spezial: Bool) {
+    private func spielerZug(_ spezial: Bool, guete: Double) {
         var a = spieler[aktivSpieler]
         var b = gegner[aktivGegner]
-        angreifen(&a, &b, spezial: spezial)
+        angreifen(&a, &b, spezial: spezial, guete: guete)
         spieler[aktivSpieler] = a
         gegner[aktivGegner] = b
     }
@@ -214,7 +303,7 @@ final class Kampf: ObservableObject {
         var a = gegner[aktivGegner]
         var b = spieler[aktivSpieler]
         let spezial = a.werte.spezial != nil && !a.spezialBenutzt && Double.random(in: 0..<1) < 0.35
-        angreifen(&a, &b, spezial: spezial)
+        angreifen(&a, &b, spezial: spezial, guete: Double.random(in: 0.3...0.75))
         gegner[aktivGegner] = a
         spieler[aktivSpieler] = b
     }
@@ -236,7 +325,7 @@ final class Kampf: ObservableObject {
                 protokoll.append("\(spieler[n].name) übernimmt.")
             } else {
                 ende = false
-                protokoll.append("Verloren. Sammle mehr Tiere und versuch es nochmal!")
+                protokoll.append("Alle deine Tiere sind k. o. Sammle mehr Tiere und versuch es nochmal!")
             }
         }
     }

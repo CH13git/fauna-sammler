@@ -7,10 +7,15 @@ struct KampfView: View {
     @Query private var sichtungen: [Sichtung]
     @Query private var boni: [Bonus]
     @Query private var spielerAlle: [Spieler]
+    @EnvironmentObject private var standort: Standort
 
     @State private var team: Set<String> = []
     @State private var arena: Arena = .wiese
     @State private var laufend: LaufenderKampf?
+    /// Arten, die GBIF in der Umgebung gemeldet hat. Daraus kommen die wilden Gegner.
+    @State private var umgebung: [ArtEintrag] = []
+    @State private var umgebungGeladen = false
+    @State private var neueBegegnung: ArtEintrag?
 
     struct LaufenderKampf: Identifiable {
         let id = UUID()
@@ -84,7 +89,7 @@ struct KampfView: View {
                     Text("Mehr Plätze im Team gibt es alle 3 Level. Jede weitere Sichtung einer Art macht sie stärker (bis Stufe 5). Grob bestimmte Tiere kämpfen mit, aber eine Stufe schwächer.")
                 }
 
-                Section("Wilde Tiere") {
+                Section {
                     Picker("Arena", selection: $arena) {
                         ForEach(Arena.allCases) { a in Label(a.rawValue, systemImage: a.symbol).tag(a) }
                     }
@@ -94,6 +99,12 @@ struct KampfView: View {
                         Label("Wilde Tiere herausfordern", systemImage: "pawprint.fill")
                     }
                     .disabled(team.isEmpty)
+                } header: {
+                    Text("Wilde Tiere")
+                } footer: {
+                    Text(umgebung.isEmpty
+                         ? "Die Gegner kommen aus der Jahreszeit. Mit Internet und Standort treten echte Arten aus deiner Umgebung an."
+                         : "Die Gegner sind \(umgebung.count) Arten, die in deiner Umgebung wirklich gemeldet wurden. Wer einen wilden Kampf gewinnt, bekommt manchmal eine Begegnungskarte.")
                 }
 
                 Section("Herausforderer") {
@@ -126,9 +137,33 @@ struct KampfView: View {
             }
             .navigationTitle("Kämpfe")
             .fullScreenCover(item: $laufend) { l in
-                ArenaView(kampf: l.kampf) { gewonnen in
-                    belohnen(gewonnen: gewonnen, figur: l.figur, gegner: l.kampf.gegner.count)
+                ArenaView(kampf: l.kampf, figur: l.figur) { gewonnen in
+                    belohnen(gewonnen: gewonnen, figur: l.figur,
+                             gegnerArten: l.kampf.gegner.map(\.taxon.wissenschaftlich))
                     laufend = nil
+                }
+            }
+            .sheet(item: $neueBegegnung) { e in
+                NavigationStack {
+                    VStack(spacing: 16) {
+                        Text("Begegnungskarte!").font(.title2.bold())
+                        Text("Diese Art hast du im Kampf getroffen, nicht fotografiert. Sie liegt jetzt im Sammelheft unter „Begegnungen“.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center).padding(.horizontal)
+                        Sammelkarte(eintrag: e, anzahl: 1, breite: 200, eigenesFoto: nil)
+                        Button("Schön!") { neueBegegnung = nil }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .padding()
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .task {
+                guard !umgebungGeladen else { return }
+                umgebungGeladen = true
+                guard let ort = standort.letzterOrt else { return }
+                if let treffer = try? await GBIFUmgebung.artenInDerNaehe(ort) {
+                    umgebung = treffer.sorted { $0.funde > $1.funde }.prefix(120).map(\.eintrag)
                 }
             }
         }
@@ -137,7 +172,8 @@ struct KampfView: View {
     private func starteWild() {
         let anzahl = min(3, 1 + level / 4)
         let stufe = min(5, 1 + level / 5)
-        let pool = ArtenKatalog.geteilt.eintraege.filter { $0.hatSaison() }
+        // Zuerst echte Arten aus der Umgebung, sonst was gerade Saison hat.
+        let pool = umgebung.isEmpty ? ArtenKatalog.geteilt.eintraege.filter { $0.hatSaison() } : umgebung
         let quelle = pool.isEmpty ? ArtenKatalog.geteilt.eintraege : pool
         var gegner: [Kaempfer] = (0..<anzahl).compactMap { _ in
             quelle.randomElement().map { Kaempfer(taxon: $0.taxon, stufe: stufe, sterne: $0.sterne) }
@@ -153,18 +189,33 @@ struct KampfView: View {
         laufend = LaufenderKampf(kampf: Kampf(spieler: gewaehlteKaempfer, gegner: gegner, arena: f.arena), figur: f)
     }
 
-    private func belohnen(gewonnen: Bool, figur: Gegnerfigur?, gegner: Int) {
+    private func belohnen(gewonnen: Bool, figur: Gegnerfigur?, gegnerArten: [String]) {
         guard gewonnen else { return }
+        let sp = spielerAlle.first ?? Spieler.laden(kontext)
         let ep: Int
         if let figur, !boni.contains(where: { $0.kennung == "npc-\(figur.id)" }) {
             ep = figur.belohnung
             kontext.insert(Bonus(kennung: "npc-\(figur.id)", grund: "\(figur.name) besiegt", ep: ep))
         } else {
-            ep = figur == nil ? 30 * gegner : 20
+            ep = figur == nil ? 30 * gegnerArten.count : 20
             kontext.insert(Bonus(kennung: "kampf-\(UUID().uuidString)", grund: "Kampf gewonnen", ep: ep))
         }
-        (spielerAlle.first ?? Spieler.laden(kontext)).marken += Belohnungen.wildmark(fuer: ep)
+        sp.marken += Belohnungen.wildmark(fuer: ep)
+        if figur == nil { begegnungskarte(gegnerArten, sp: sp) }
         try? kontext.save()
+    }
+
+    /// Nach einem gewonnenen wilden Kampf gibt es die Karte einer der Arten, gegen die man
+    /// angetreten ist. Sie zählt nicht als eigener Fund, liegt aber im Sammelheft.
+    private func begegnungskarte(_ arten: [String], sp: Spieler) {
+        let katalog = ArtenKatalog.geteilt
+        let gesehen = Set(sichtungen.map(\.scientificName))
+        let offen = arten.filter { !sp.begegnungen.contains($0) && !gesehen.contains($0) }
+        guard let art = offen.randomElement(), let e = katalog.eintrag(fuer: art) else { return }
+        sp.begegnungen.append(art)
+        sp.merke("Begegnungskarte: \(e.name)")
+        neueBegegnung = e
+        Klang.spiele(.neueArt)
     }
 }
 
@@ -192,62 +243,131 @@ struct KompaktLabel: LabelStyle {
     }
 }
 
-/// Der Kampf selbst: beide Tiere, Lebensbalken, Aktionen, Verlauf.
+/// Bild eines Tieres im Kampf: das Comic-Bild der Art aus dem Sammelheft, sonst das Gruppensymbol.
+struct TierBild: View {
+    let taxon: Taxon
+    var groesse: CGFloat = 110
+
+    @State private var bild: UIImage?
+
+    private var eintrag: ArtEintrag? { ArtenKatalog.geteilt.eintrag(fuer: taxon.wissenschaftlich) }
+    private var gruppe: Tiergruppe { Tiergruppe.fuer(taxon) }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [gruppe.farbe.opacity(0.55), .clear],
+                                     center: .center, startRadius: 0, endRadius: groesse * 0.55))
+            if let bild {
+                Image(uiImage: bild)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(groesse * 0.06)
+            } else {
+                Image(systemName: gruppe.symbol)
+                    .font(.system(size: groesse * 0.42))
+                    .foregroundStyle(gruppe.dunkel)
+            }
+        }
+        .frame(width: groesse, height: groesse)
+        .task {
+            guard let e = eintrag else { return }
+            if let b = Kartenbilder.vorhanden(e.key, .comic) {
+                bild = b
+            } else {
+                let b = await Kartenbilder.bild(fuer: e, art: .comic)
+                withAnimation(.easeIn(duration: 0.2)) { bild = b }
+            }
+        }
+    }
+}
+
+/// Der Geschick-Balken: ein Zeiger läuft hin und her, in der Mitte ist der grüne Bereich.
+/// Je näher am Mittelpunkt getippt wird, desto stärker die Aktion.
+struct GeschickBalken: View {
+    let start: Date
+    let periode: Double
+
+    static func lage(start: Date, periode: Double, jetzt: Date) -> Double {
+        let t = jetzt.timeIntervalSince(start).truncatingRemainder(dividingBy: periode) / periode
+        return t < 0.5 ? t * 2 : (1 - t) * 2
+    }
+
+    static func guete(start: Date, periode: Double, jetzt: Date) -> Double {
+        1 - abs(lage(start: start, periode: periode, jetzt: jetzt) - 0.5) * 2
+    }
+
+    var body: some View {
+        TimelineView(.animation) { zeit in
+            GeometryReader { raum in
+                let x = Self.lage(start: start, periode: periode, jetzt: zeit.date)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.black.opacity(0.25))
+                    Capsule()
+                        .fill(LinearGradient(colors: [.red, .yellow, .green, .yellow, .red],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .opacity(0.8)
+                    Capsule()
+                        .fill(.white)
+                        .frame(width: 5)
+                        .offset(x: (raum.size.width - 5) * x)
+                        .shadow(color: .black.opacity(0.4), radius: 2)
+                }
+            }
+        }
+        .frame(height: 26)
+    }
+}
+
+/// Der Kampf selbst: eine Bühne mit Gegner, beiden Tieren, Lebensbalken und vier Aktionen.
 struct ArenaView: View {
     @ObservedObject var kampf: Kampf
+    let figur: Gegnerfigur?
     let fertig: (Bool) -> Void
+
     @State private var wechselOffen = false
+    @State private var zielAktion: Zielaktion?
+    @State private var balkenStart = Date()
+    @State private var ruettelnGegner: CGFloat = 0
+    @State private var ruettelnIch: CGFloat = 0
+    @State private var sprungIch: CGFloat = 0
+    @State private var sprungGegner: CGFloat = 0
+    @State private var schadenZeigen: (wert: Int, beiGegner: Bool)?
+
+    private enum Zielaktion: String, Identifiable {
+        case angriff, faehigkeit
+        var id: String { rawValue }
+    }
+
+    private var ich: Kaempfer { kampf.spieler[kampf.aktivSpieler] }
+    private var er: Kaempfer { kampf.gegner[kampf.aktivGegner] }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                HStack {
-                    Label(kampf.arena.rawValue, systemImage: kampf.arena.symbol)
-                    Spacer()
-                    Image(systemName: kampf.nacht ? "moon.stars.fill" : "sun.max.fill")
-                }
-                .font(.subheadline)
-                .padding(.horizontal)
-
-                kaempferKarte(kampf.gegner[kampf.aktivGegner], gegner: true)
-                Image(systemName: "bolt.horizontal.fill").font(.title).foregroundStyle(.orange)
-                kaempferKarte(kampf.spieler[kampf.aktivSpieler], gegner: false)
-
-                ScrollViewReader { leser in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(Array(kampf.protokoll.enumerated()), id: \.offset) { i, z in
-                                Text(z).font(.caption).id(i)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                        .padding(.horizontal)
+            ZStack {
+                buehne
+                VStack(spacing: 0) {
+                    kopfzeile
+                    gegnerSeite
+                    mitte
+                    eigeneSeite
+                    if kampf.ende == nil {
+                        if zielAktion != nil { geschick } else { aktionen }
+                    } else {
+                        abschluss
                     }
-                    .onChange(of: kampf.protokoll.count) { _, n in
-                        withAnimation { leser.scrollTo(n - 1, anchor: .bottom) }
-                    }
-                }
-                .frame(maxHeight: .infinity)
-
-                if let ende = kampf.ende {
-                    Button(ende ? "Gewonnen! Belohnung holen" : "Zurück") { fertig(ende) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(ende ? .green : .gray)
-                        .padding(.bottom)
-                } else {
-                    aktionen
                 }
             }
-            .navigationTitle("Kampf")
+            .navigationTitle(figur?.name ?? "Wilde Begegnung")
             .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: kampf.ende) { _, neu in
-                guard let neu else { return }
-                Klang.spiele(neu ? .sieg : .niederlage)
-            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Aufgeben") { fertig(false) }
                 }
+            }
+            .onChange(of: kampf.ende) { _, neu in
+                guard let neu else { return }
+                Klang.spiele(neu ? .sieg : .niederlage)
             }
             .confirmationDialog("Welches Tier?", isPresented: $wechselOffen) {
                 ForEach(Array(kampf.spieler.enumerated()), id: \.element.id) { i, k in
@@ -259,54 +379,309 @@ struct ArenaView: View {
         }
     }
 
-    private var aktionen: some View {
-        let ich = kampf.spieler[kampf.aktivSpieler]
-        return VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Button {
-                    Klang.spiele(.schlag)
-                    kampf.runde(.angriff)
-                } label: {
-                    Label("Angriff", systemImage: "bolt.fill").frame(maxWidth: .infinity)
+    // MARK: Bühne
+
+    private var buehne: some View {
+        let farben: [Color] = kampf.nacht
+            ? [Color(red: 0.07, green: 0.10, blue: 0.20), Color(red: 0.03, green: 0.05, blue: 0.09)]
+            : arenaFarben
+        return LinearGradient(colors: farben, startPoint: .top, endPoint: .bottom)
+            .overlay(alignment: .bottom) {
+                Huegel()
+                    .fill(kampf.nacht ? Color(red: 0.05, green: 0.12, blue: 0.09) : Color(red: 0.20, green: 0.48, blue: 0.28))
+                    .frame(height: 180)
+                    .opacity(0.5)
+            }
+            .ignoresSafeArea()
+    }
+
+    private var arenaFarben: [Color] {
+        switch kampf.arena {
+        case .teich: return [Color(red: 0.42, green: 0.76, blue: 0.86), Color(red: 0.76, green: 0.90, blue: 0.86)]
+        case .wald: return [Color(red: 0.30, green: 0.56, blue: 0.40), Color(red: 0.74, green: 0.86, blue: 0.68)]
+        case .wiese: return [Color(red: 0.56, green: 0.82, blue: 0.52), Color(red: 0.92, green: 0.94, blue: 0.70)]
+        case .siedlung: return [Color(red: 0.74, green: 0.78, blue: 0.84), Color(red: 0.92, green: 0.88, blue: 0.80)]
+        case .himmel: return [Color(red: 0.40, green: 0.68, blue: 0.95), Color(red: 0.84, green: 0.92, blue: 0.98)]
+        }
+    }
+
+    private var kopfzeile: some View {
+        HStack {
+            Label(kampf.arena.rawValue, systemImage: kampf.arena.symbol)
+            Spacer()
+            Image(systemName: kampf.nacht ? "moon.stars.fill" : "sun.max.fill")
+        }
+        .font(.subheadline.bold())
+        .foregroundStyle(kampf.nacht ? .white : .black.opacity(0.7))
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+    }
+
+    // MARK: Gegner
+
+    private var gegnerSeite: some View {
+        HStack(alignment: .top, spacing: 10) {
+            if let figur {
+                VStack(spacing: 3) {
+                    Image(systemName: figur.symbol)
+                        .font(.title2)
+                        .foregroundStyle(.white)
+                        .frame(width: 46, height: 46)
+                        .background(Circle().fill(Color(red: 0.42, green: 0.36, blue: 0.62)))
+                    Text(figur.name)
+                        .font(.caption2.bold())
+                        .frame(width: 70)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
                 }
-                .buttonStyle(.borderedProminent)
-                if let s = ich.werte.spezial {
-                    Button {
-                        Klang.spiele(.schlag)
-                        kampf.runde(.spezial)
-                    } label: {
-                        Label(s.rawValue, systemImage: "sparkles").frame(maxWidth: .infinity)
+            }
+            lebensBalken(er, gegner: true)
+            TierBild(taxon: er.taxon, groesse: 104)
+                .offset(x: sprungGegner, y: 0)
+                .rotationEffect(.degrees(ruettelnGegner))
+                .overlay(alignment: .top) {
+                    if let s = schadenZeigen, s.beiGegner {
+                        Text("-\(s.wert)")
+                            .font(.title3.bold())
+                            .foregroundStyle(.red)
+                            .offset(y: -18)
+                            .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(ich.spezialBenutzt)
+                }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+    }
+
+    private var eigeneSeite: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            TierBild(taxon: ich.taxon, groesse: 120)
+                .offset(x: sprungIch, y: 0)
+                .rotationEffect(.degrees(ruettelnIch))
+                .overlay(alignment: .top) {
+                    if let s = schadenZeigen, !s.beiGegner {
+                        Text("-\(s.wert)")
+                            .font(.title3.bold())
+                            .foregroundStyle(.red)
+                            .offset(y: -18)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+            lebensBalken(ich, gegner: false)
+        }
+        .padding(.horizontal, 14)
+    }
+
+    private func lebensBalken(_ k: Kaempfer, gegner: Bool) -> some View {
+        let anteil = max(0, k.leben) / max(k.werte.leben, 1)
+        return VStack(alignment: gegner ? .leading : .trailing, spacing: 4) {
+            Text(k.name).font(.subheadline.bold()).lineLimit(2)
+            HStack(spacing: 5) {
+                Image(systemName: k.werte.nahrung.symbol).font(.caption2)
+                Text(k.werte.nahrung.rawValue).font(.caption2)
+                Text("St. \(k.stufe)").font(.caption2)
+            }
+            .foregroundStyle(.secondary)
+            ProgressView(value: anteil)
+                .tint(anteil > 0.5 ? .green : (anteil > 0.2 ? .yellow : .red))
+                .animation(.easeOut(duration: 0.4), value: anteil)
+            Text("\(Int(max(0, k.leben).rounded())) / \(Int(k.werte.leben.rounded()))")
+                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            if k.getarnt { Label("getarnt", systemImage: "eye.slash").font(.caption2) }
+            if k.panzerAktiv { Label("geschützt", systemImage: "shield.fill").font(.caption2) }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: gegner ? .leading : .trailing)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial))
+    }
+
+    // MARK: Mitte
+
+    private var mitte: some View {
+        VStack(spacing: 6) {
+            if let h = kampf.hinweis {
+                Text(h.uppercased())
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Capsule().fill(h.contains("sehr") ? Color.green : (h.contains("kaum") ? Color.red : Color.orange)))
+                    .foregroundStyle(.white)
+            }
+            ScrollViewReader { leser in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(kampf.protokoll.enumerated()), id: \.offset) { i, z in
+                            Text(z).font(.caption).id(i)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(10)
+                }
+                .onChange(of: kampf.protokoll.count) { _, n in
+                    withAnimation { leser.scrollTo(n - 1, anchor: .bottom) }
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial))
+            .padding(.horizontal, 14)
+        }
+        .padding(.vertical, 6)
+    }
+
+    // MARK: Aktionen
+
+    private var aktionen: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                aktionsKnopf("Angriff", "bolt.fill", .orange) {
+                    zielAktion = .angriff
+                    balkenStart = Date()
+                }
+                if let sp = ich.werte.spezial {
+                    aktionsKnopf(sp.rawValue, "sparkles", .purple, aus: ich.spezialBenutzt) {
+                        zielAktion = .faehigkeit
+                        balkenStart = Date()
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                aktionsKnopf("Tarnen", "eye.slash.fill", .teal) {
+                    Klang.tippen()
+                    kampf.runde(.tarnen)
+                    nachZug()
+                }
+                aktionsKnopf("Drohen", "exclamationmark.triangle.fill", .red) {
+                    Klang.tippen()
+                    kampf.runde(.drohen)
+                    nachZug()
                 }
             }
             if kampf.spieler.filter({ !$0.besiegt }).count > 1 {
                 Button("Tier wechseln") { wechselOffen = true }
+                    .font(.footnote)
             }
-            if let s = ich.werte.spezial {
-                Text("\(s.rawValue): \(s.beschreibung)").font(.caption2).foregroundStyle(.secondary)
+            if let sp = ich.werte.spezial {
+                Text("\(sp.rawValue): \(sp.beschreibung)")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
         }
-        .padding(.horizontal)
-        .padding(.bottom)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
     }
 
-    private func kaempferKarte(_ k: Kaempfer, gegner: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Image(systemName: KlassenSymbol.symbol(k.taxon.klasse ?? ""))
-                Text(k.name).font(.headline)
-                Text("St. \(k.stufe)").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Text(gegner ? "Gegner" : "Du").font(.caption.bold()).foregroundStyle(gegner ? Color.red : Color.green)
-            }
-            ProgressView(value: max(0, k.leben), total: k.werte.leben)
-                .tint(k.leben / k.werte.leben > 0.3 ? Color.green : Color.red)
-            WerteZeile(werte: k.werte)
+    private func aktionsKnopf(_ name: String, _ symbol: String, _ farbe: Color,
+                              aus: Bool = false, _ tippen: @escaping () -> Void) -> some View {
+        Button(action: tippen) {
+            Label(name, systemImage: symbol)
+                .font(.subheadline.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 12).fill(aus ? Color.gray.opacity(0.5) : farbe))
+                .foregroundStyle(.white)
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.secondary.opacity(0.1)))
-        .padding(.horizontal)
+        .disabled(aus)
+    }
+
+    private var geschick: some View {
+        VStack(spacing: 8) {
+            Text("Tippe, wenn der Zeiger in der Mitte ist!")
+                .font(.subheadline.bold())
+            GeschickBalken(start: balkenStart, periode: periode)
+                .padding(.horizontal, 20)
+            Button {
+                ausloesen()
+            } label: {
+                Text("Jetzt!")
+                    .font(.title3.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.orange))
+                    .foregroundStyle(.white)
+            }
+            Button("Abbrechen") { zielAktion = nil }
+                .font(.footnote)
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
+    }
+
+    /// Schnellere Tiere lassen den Zeiger langsamer laufen: Tempo hilft auch beim Timing.
+    private var periode: Double {
+        max(0.7, 1.5 - ich.werte.tempo / 180)
+    }
+
+    private var abschluss: some View {
+        VStack(spacing: 8) {
+            if let gewonnen = kampf.ende {
+                if let figur {
+                    Text(gewonnen ? figur.spruchNiederlage : figur.spruchSieg)
+                        .font(.footnote.italic())
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                }
+                Button(gewonnen ? "Gewonnen! Belohnung holen" : "Zurück") { fertig(gewonnen) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(gewonnen ? .green : .gray)
+            }
+        }
+        .padding(.bottom, 14)
+    }
+
+    // MARK: Ablauf
+
+    private func ausloesen() {
+        let guete = GeschickBalken.guete(start: balkenStart, periode: periode, jetzt: Date())
+        let war = zielAktion
+        zielAktion = nil
+        let lebenGegnerVorher = er.leben
+        let lebenIchVorher = ich.leben
+        Klang.spiele(guete > 0.8 ? .sieg : .schlag)
+        withAnimation(.easeOut(duration: 0.14)) { sprungIch = 26 }
+        kampf.runde(war == .faehigkeit ? .faehigkeit(guete: guete) : .angriff(guete: guete))
+        let schadenGegner = Int((lebenGegnerVorher - er.leben).rounded())
+        let schadenIch = Int((lebenIchVorher - ich.leben).rounded())
+        zeigeTreffer(gegner: schadenGegner, ich: schadenIch)
+        nachZug()
+    }
+
+    private func nachZug() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+            sprungIch = 0
+            sprungGegner = 0
+        }
+    }
+
+    private func zeigeTreffer(gegner: Int, ich: Int) {
+        if gegner > 0 {
+            withAnimation(.easeOut(duration: 0.12)) {
+                schadenZeigen = (gegner, true)
+                ruettelnGegner = 7
+            }
+            Task {
+                try? await Task.sleep(for: .milliseconds(140))
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.35)) { ruettelnGegner = 0 }
+                try? await Task.sleep(for: .milliseconds(700))
+                withAnimation { if schadenZeigen?.beiGegner == true { schadenZeigen = nil } }
+            }
+        }
+        if ich > 0 {
+            Task {
+                try? await Task.sleep(for: .milliseconds(gegner > 0 ? 450 : 0))
+                withAnimation(.easeOut(duration: 0.12)) {
+                    schadenZeigen = (ich, false)
+                    ruettelnIch = -7
+                    sprungGegner = -22
+                }
+                try? await Task.sleep(for: .milliseconds(140))
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.35)) {
+                    ruettelnIch = 0
+                    sprungGegner = 0
+                }
+                try? await Task.sleep(for: .milliseconds(700))
+                withAnimation { if schadenZeigen?.beiGegner == false { schadenZeigen = nil } }
+            }
+        }
     }
 }

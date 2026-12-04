@@ -25,6 +25,8 @@ final class Spieler {
     var avatarKoerper: String = "koerper-shirt"
     var avatarHand: String = "hand-keine"
     var avatarHintergrund: String = "grund-wiese"
+    /// Arten, die man nur im Kampf gewonnen hat: die Begegnungskarten im Sammelheft.
+    var begegnungen: [String] = []
 
     init() {
         marken = 0

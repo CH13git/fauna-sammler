@@ -67,6 +67,84 @@ enum Spezial: String {
     }
 }
 
+/// Rolle in der Nahrungskette. Daraus ergeben sich Stärken und Schwächen: ein Räuber ist gegen
+/// Pflanzenfresser stark, ein Insektenfresser gegen Insekten. Große Pflanzenfresser wehren sich
+/// gegen Räuber (Tritte, Geweih, Masse), damit Räuber nicht einfach alles schlagen.
+enum Nahrung: String, CaseIterable, Identifiable {
+    case raubtier = "Räuber"
+    case insektenfresser = "Insektenfresser"
+    case pflanzenfresser = "Pflanzenfresser"
+    case insekt = "Insekt"
+    case allesfresser = "Allesfresser"
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .raubtier: return "hare.fill"
+        case .insektenfresser: return "bird.fill"
+        case .pflanzenfresser: return "leaf.fill"
+        case .insekt: return "ant.fill"
+        case .allesfresser: return "circle.grid.2x2.fill"
+        }
+    }
+
+    /// Wirkung eines Angriffs dieser Rolle gegen eine andere.
+    func gegen(_ b: Nahrung) -> Double {
+        switch (self, b) {
+        case (.raubtier, .pflanzenfresser): return 1.5
+        case (.raubtier, .insektenfresser): return 1.3
+        case (.raubtier, .insekt): return 1.2
+        case (.insektenfresser, .insekt): return 1.6
+        case (.insektenfresser, .raubtier): return 0.7
+        case (.insekt, .insektenfresser): return 0.6
+        case (.insekt, .raubtier): return 0.7
+        case (.pflanzenfresser, .raubtier): return 1.2
+        case (.pflanzenfresser, .insekt): return 0.8
+        case (.allesfresser, .insekt): return 1.1
+        default: return 1.0
+        }
+    }
+
+    func text(gegen b: Nahrung) -> String? {
+        let f = gegen(b)
+        if f >= 1.5 { return "sehr wirksam" }
+        if f > 1.0 { return "wirksam" }
+        if f < 0.8 { return "kaum wirksam" }
+        if f < 1.0 { return "wenig wirksam" }
+        return nil
+    }
+
+    /// Rolle aus echten systematischen Angaben.
+    static func fuer(_ t: Taxon) -> Nahrung {
+        switch t.familie {
+        case "Coccinellidae", "Carabidae", "Dytiscidae": return .insektenfresser
+        case "Apidae", "Formicidae": return .insekt
+        case "Cervidae", "Leporidae", "Anatidae", "Suidae": return t.familie == "Suidae" ? .allesfresser : .pflanzenfresser
+        case "Erinaceidae", "Ardeidae", "Vespidae": return .insektenfresser
+        case "Canidae", "Mustelidae", "Felidae", "Strigidae", "Accipitridae": return .raubtier
+        default: break
+        }
+        switch t.ordnung {
+        case "Accipitriformes", "Falconiformes", "Strigiformes", "Carnivora": return .raubtier
+        case "Chiroptera", "Passeriformes", "Piciformes", "Eulipotyphla", "Anura", "Caudata",
+             "Araneae", "Opiliones", "Odonata": return .insektenfresser
+        case "Artiodactyla", "Lagomorpha", "Orthoptera", "Hemiptera", "Lepidoptera": return .pflanzenfresser
+        case "Coleoptera", "Hymenoptera", "Diptera": return .insekt
+        case "Rodentia", "Columbiformes", "Anseriformes": return .pflanzenfresser
+        default: break
+        }
+        switch t.klasse {
+        case "Aves": return .insektenfresser
+        case "Mammalia": return .allesfresser
+        case "Amphibia", "Reptilia", "Arachnida": return .insektenfresser
+        case "Insecta": return .insekt
+        case "Gastropoda": return .pflanzenfresser
+        default: return .allesfresser
+        }
+    }
+}
+
 /// Kampfwerte, abgeleitet aus echten Merkmalen der Tiergruppe (Größe, Fortbewegung, Schutz, Aktivitätszeit).
 /// Werte 1–100. Jede Art weicht leicht vom Gruppenwert ab, damit sich Arten unterscheiden.
 struct Kampfwerte {
@@ -77,6 +155,7 @@ struct Kampfwerte {
     var lebensraum: Lebensraum
     var nachtaktiv: Bool
     var spezial: Spezial?
+    var nahrung: Nahrung = .allesfresser
 
     private static func basis(_ t: Taxon) -> Kampfwerte {
         func w(_ k: Double, _ te: Double, _ a: Double, _ l: Double, _ r: Lebensraum, nacht: Bool = false, _ s: Spezial? = nil) -> Kampfwerte {
@@ -144,6 +223,7 @@ struct Kampfwerte {
     /// Werte einer Art. `stufe` = Kartenstufe 1–5 aus wiederholten Sichtungen (+10 % je Stufe).
     static func fuer(_ t: Taxon, stufe: Int = 1, sterne: Int = 1) -> Kampfwerte {
         var w = basis(t)
+        w.nahrung = Nahrung.fuer(t)
         // Leichte, feste Abweichung je Art (aus dem Namen berechnet, damit sie immer gleich ist)
         var h: UInt64 = 1469598103934665603
         for b in t.wissenschaftlich.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
