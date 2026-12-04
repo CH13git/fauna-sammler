@@ -1,15 +1,14 @@
 import SwiftUI
 import SwiftData
 
-struct SammlungView: View {
+struct SichtungenListeView: View {
     @Environment(\.modelContext) private var kontext
     @Query(sort: \Sichtung.eventDate, order: .reverse) private var sichtungen: [Sichtung]
     @State private var neueSichtung = false
     @State private var zuLoeschen: Sichtung?
 
     var body: some View {
-        NavigationStack {
-            Group {
+        Group {
                 if sichtungen.isEmpty {
                     ContentUnavailableView {
                         Label("Noch keine Tiere", systemImage: "pawprint")
@@ -34,15 +33,8 @@ struct SammlungView: View {
                     }
                 }
             }
-            .navigationTitle("Sammlung")
+            .navigationTitle("Meine Sichtungen")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        ProfilView()
-                    } label: {
-                        Label("Profil", systemImage: "person.crop.circle")
-                    }
-                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         neueSichtung = true
@@ -64,9 +56,8 @@ struct SammlungView: View {
                     }
                     zuLoeschen = nil
                 }
-            } message: {
-                Text("Foto und Daten dieser Sichtung werden entfernt. Die EP gehen verloren.")
-            }
+        } message: {
+            Text("Foto und Daten dieser Sichtung werden entfernt. Die EP gehen verloren.")
         }
     }
 }

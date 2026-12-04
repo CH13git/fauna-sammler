@@ -410,6 +410,8 @@ struct NeueSichtungView: View {
                               markenGrund: marken.grund,
                               fundstueck: fund,
                               belohnungen: belohnungen,
+                              artKey: katalogEintrag(taxon)?.key,
+                              artAnzahl: alleSichtungen.filter { !$0.istHaustierOderZoo && $0.scientificName == taxon.wissenschaftlich }.count,
                               levelVorher: stufeVorher,
                               levelNachher: stufeNachher,
                               epGesamt: epNachher)

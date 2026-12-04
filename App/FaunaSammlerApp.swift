@@ -25,10 +25,10 @@ struct ContentView: View {
     var body: some View {
         let sp = spielerAlle.first
         TabView {
-            SammlungView()
-                .tabItem { Label("Sammlung", systemImage: "square.grid.2x2") }
-            LexikonView()
-                .tabItem { Label("Lexikon", systemImage: "book.closed") }
+            LagerView()
+                .tabItem { Label("Lager", systemImage: "tent.fill") }
+            SammelheftView()
+                .tabItem { Label("Sammelheft", systemImage: "square.grid.3x3.fill") }
             KarteView()
                 .tabItem { Label("Karte", systemImage: "map") }
             EntdeckenView()

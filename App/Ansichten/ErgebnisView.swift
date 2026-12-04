@@ -15,6 +15,9 @@ struct Abschluss: Identifiable {
     var markenGrund: String?
     var fundstueck: Fundstueck?
     var belohnungen: [Belohnungen.Vergabe] = []
+    /// Lexikon-Eintrag der Art, damit die neue Sammelkarte gezeigt werden kann.
+    var artKey: Int?
+    var artAnzahl: Int = 0
     var levelVorher: Int = 1
     var levelNachher: Int = 1
     var epGesamt: Int = 0
@@ -71,7 +74,12 @@ struct ErgebnisView: View {
 
     private var kopf: some View {
         VStack(spacing: 10) {
-            if let f = abschluss.foto, let bild = FotoAblage.lade(f) {
+            if let key = abschluss.artKey, let e = ArtenKatalog.geteilt.eintrag(key: key) {
+                Sammelkarte(eintrag: e, anzahl: max(abschluss.artAnzahl, 1), breite: 170,
+                            eigenesFoto: abschluss.foto)
+                    .scaleEffect(huepft ? 1 : 0.5)
+                    .rotationEffect(.degrees(huepft ? 0 : -12))
+            } else if let f = abschluss.foto, let bild = FotoAblage.lade(f) {
                 Image(uiImage: bild)
                     .resizable()
                     .scaledToFill()

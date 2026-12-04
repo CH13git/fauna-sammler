@@ -1,0 +1,303 @@
+import SwiftUI
+import SwiftData
+
+/// Das Lager: die Startseite. Keine Liste, sondern ein Platz im Freien mit dem Kamera-Knopf
+/// in der Mitte. Oben dein Stand, unten die Wege zu allem anderen.
+struct LagerView: View {
+    @Environment(\.modelContext) private var kontext
+    @EnvironmentObject private var standort: Standort
+    @Query(sort: \Sichtung.eventDate, order: .reverse) private var sichtungen: [Sichtung]
+    @Query private var boni: [Bonus]
+    @Query private var spielerAlle: [Spieler]
+
+    @State private var neueSichtung = false
+    @State private var pulsiert = false
+    @State private var ziel: Reiseziel?
+
+    private enum Reiseziel: String, Identifiable {
+        case sichtungen, profil, saisons, ziele, werkstatt
+        var id: String { rawValue }
+    }
+
+    private var gesamtEP: Int {
+        sichtungen.reduce(0) { $0 + $1.erfahrungspunkte } + boni.reduce(0) { $0 + $1.ep }
+    }
+    private var wild: [Sichtung] { sichtungen.filter { !$0.istHaustierOderZoo } }
+    private var arten: Int { Set(wild.filter { $0.rang == .art }.map(\.scientificName)).count }
+    private var istNacht: Bool {
+        let h = Calendar.current.component(.hour, from: Date())
+        return h < 7 || h >= 20
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    kopfzeile
+                    kameraKnopf
+                    saisonStreifen
+                    zuletztGefunden
+                    wege
+                }
+                .padding(.bottom, 24)
+            }
+            .background(himmel)
+            .navigationTitle("Lager")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $neueSichtung) { NeueSichtungView() }
+            .navigationDestination(item: $ziel) { z in
+                switch z {
+                case .sichtungen: SichtungenListeView()
+                case .profil: ProfilView()
+                case .saisons: SaisonView()
+                case .ziele: ZieleView()
+                case .werkstatt: WerkstattView()
+                }
+            }
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
+                    pulsiert = true
+                }
+            }
+        }
+    }
+
+    // MARK: Hintergrund
+
+    private var himmel: some View {
+        LinearGradient(colors: istNacht
+                       ? [Color(red: 0.08, green: 0.11, blue: 0.22), Color(red: 0.04, green: 0.06, blue: 0.10)]
+                       : [Color(red: 0.42, green: 0.72, blue: 0.95), Color(red: 0.84, green: 0.93, blue: 0.80)],
+                       startPoint: .top, endPoint: .bottom)
+            .overlay(alignment: .bottom) {
+                // Angedeuteter Waldrand am unteren Rand.
+                Huegel()
+                    .fill(istNacht ? Color(red: 0.05, green: 0.14, blue: 0.10) : Color(red: 0.22, green: 0.52, blue: 0.30))
+                    .frame(height: 140)
+                    .opacity(0.55)
+                    .ignoresSafeArea()
+            }
+            .ignoresSafeArea()
+    }
+
+    // MARK: Kopfzeile
+
+    private var kopfzeile: some View {
+        let level = Spielregeln.level(fuer: gesamtEP)
+        let von = Spielregeln.benoetigteEP(level: level)
+        let bis = Spielregeln.benoetigteEP(level: level + 1)
+        let anteil = Double(gesamtEP - von) / Double(max(bis - von, 1))
+        return HStack(spacing: 14) {
+            Button {
+                Klang.tippen()
+                ziel = .profil
+            } label: {
+                ZStack {
+                    Circle().strokeBorder(.white.opacity(0.35), lineWidth: 5)
+                    Circle()
+                        .trim(from: 0, to: max(anteil, 0.02))
+                        .stroke(Color.green, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.6), value: anteil)
+                    Image(systemName: "person.fill")
+                        .font(.title3)
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 58, height: 58)
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Level \(level)").font(.title3.bold()).foregroundStyle(.white)
+                Text("\(arten) Arten · \(gesamtEP) EP")
+                    .font(.caption).foregroundStyle(.white.opacity(0.85))
+            }
+            Spacer()
+            Button {
+                Klang.tippen()
+                ziel = .werkstatt
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "hexagon.fill")
+                    Text("\(spielerAlle.first?.marken ?? 0)").font(.subheadline.bold().monospacedDigit())
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(Capsule().fill(.white.opacity(0.18)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 10)
+    }
+
+    // MARK: Kamera
+
+    private var kameraKnopf: some View {
+        VStack(spacing: 10) {
+            Button {
+                Klang.spiele(.tippen)
+                neueSichtung = true
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(.white.opacity(0.18))
+                        .frame(width: pulsiert ? 190 : 160, height: pulsiert ? 190 : 160)
+                    Circle()
+                        .fill(LinearGradient(colors: [Color(red: 0.98, green: 0.80, blue: 0.22),
+                                                      Color(red: 0.93, green: 0.55, blue: 0.14)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: 136, height: 136)
+                        .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
+                    VStack(spacing: 4) {
+                        Image(systemName: "camera.fill").font(.system(size: 44))
+                        Text("Tier finden").font(.caption.bold())
+                    }
+                    .foregroundStyle(.black.opacity(0.78))
+                }
+            }
+            .buttonStyle(.plain)
+
+            if let ort = standort.letzterOrt {
+                if let hier = Revier.staende(sichtungen)[Kachel(ort.coordinate)] {
+                    Text("Dein Revier: \(hier.titel), \(hier.arten) Arten")
+                        .font(.caption).foregroundStyle(.white.opacity(0.9))
+                } else {
+                    Text("Unerforschtes Gebiet. Die erste Sichtung erobert es.")
+                        .font(.caption).foregroundStyle(.white.opacity(0.9))
+                }
+            } else {
+                Text(standort.erlaubt ? "Suche Standort …" : "Standort nicht erlaubt")
+                    .font(.caption).foregroundStyle(.white.opacity(0.8))
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    // MARK: Saison
+
+    @ViewBuilder
+    private var saisonStreifen: some View {
+        let laufend = Saison.laufende
+        if !laufend.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(laufend) { s in
+                        let fertig = s.aufgaben.filter { Saison.stand($0, sichtungen: sichtungen, saison: s) >= $0.ziel }.count
+                        Button {
+                            Klang.tippen()
+                            ziel = .saisons
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: s.symbol)
+                                    Text(s.name).font(.subheadline.bold())
+                                }
+                                ProgressView(value: Double(fertig), total: Double(max(s.aufgaben.count, 1)))
+                                    .tint(.white)
+                                Text("\(fertig)/\(s.aufgaben.count) Aufgaben · \(s.zeitraum)")
+                                    .font(.caption2)
+                            }
+                            .foregroundStyle(.white)
+                            .padding(12)
+                            .frame(width: 210, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 16).fill(.white.opacity(0.18)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+        }
+    }
+
+    // MARK: Zuletzt gefunden
+
+    @ViewBuilder
+    private var zuletztGefunden: some View {
+        let letzte = Array(wild.prefix(8))
+        if !letzte.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Zuletzt gefunden").font(.headline).foregroundStyle(.white)
+                    Spacer()
+                    Button("Alle") {
+                        Klang.tippen()
+                        ziel = .sichtungen
+                    }
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.9))
+                }
+                .padding(.horizontal, 18)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(letzte) { s in
+                            VStack(spacing: 4) {
+                                FotoKachel(datei: s.associatedMedia, groesse: 78)
+                                Text(s.vernacularName)
+                                    .font(.caption2)
+                                    .lineLimit(1)
+                                    .frame(width: 80)
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                }
+            }
+        }
+    }
+
+    // MARK: Wege
+
+    private var wege: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                weg("Ziele", "target", Color(red: 0.90, green: 0.52, blue: 0.26)) { ziel = .ziele }
+                weg("Werkstatt", "hammer.fill", Color(red: 0.30, green: 0.70, blue: 0.60)) { ziel = .werkstatt }
+            }
+            HStack(spacing: 10) {
+                weg("Meine Sichtungen", "list.bullet.rectangle", Color(red: 0.44, green: 0.46, blue: 0.80)) { ziel = .sichtungen }
+                weg("Profil", "person.crop.circle", Color(red: 0.62, green: 0.40, blue: 0.78)) { ziel = .profil }
+            }
+        }
+        .padding(.horizontal, 18)
+    }
+
+    private func weg(_ name: String, _ symbol: String, _ farbe: Color,
+                     _ tippen: @escaping () -> Void) -> some View {
+        Button {
+            Klang.tippen()
+            tippen()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                Text(name).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer()
+            }
+            .foregroundStyle(.white)
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 14).fill(farbe.opacity(0.85)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Angedeuteter Hügel am unteren Bildrand.
+struct Huegel: Shape {
+    func path(in rahmen: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: rahmen.height))
+        p.addLine(to: CGPoint(x: 0, y: rahmen.height * 0.55))
+        p.addCurve(to: CGPoint(x: rahmen.width * 0.5, y: rahmen.height * 0.35),
+                   control1: CGPoint(x: rahmen.width * 0.18, y: rahmen.height * 0.1),
+                   control2: CGPoint(x: rahmen.width * 0.32, y: rahmen.height * 0.5))
+        p.addCurve(to: CGPoint(x: rahmen.width, y: rahmen.height * 0.5),
+                   control1: CGPoint(x: rahmen.width * 0.7, y: rahmen.height * 0.15),
+                   control2: CGPoint(x: rahmen.width * 0.86, y: rahmen.height * 0.45))
+        p.addLine(to: CGPoint(x: rahmen.width, y: rahmen.height))
+        p.closeSubpath()
+        return p
+    }
+}
