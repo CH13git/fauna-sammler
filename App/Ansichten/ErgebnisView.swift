@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 /// Alles, was eine gespeicherte Sichtung eingebracht hat. Wird vom Ergebnis-Bildschirm
 /// Zeile für Zeile aufgedeckt.
@@ -35,6 +36,10 @@ struct Abschluss: Identifiable {
 struct ErgebnisView: View {
     let abschluss: Abschluss
     let fertig: () -> Void
+
+    @Query private var spielerAlle: [Spieler]
+    /// Der Spruch des Begleiters bleibt für diesen Bildschirm gleich.
+    @State private var begleiterSpruch: String?
 
     @State private var stufe = 0
     @State private var gezeigteEP = 0
@@ -77,6 +82,9 @@ struct ErgebnisView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     kopf
+                    if let b = Begleiter.nach(spielerAlle.first?.begleiter ?? ""), let spruch = begleiterSpruch {
+                        BegleiterBlase(begleiter: b, text: spruch, groesse: 62)
+                    }
                     if stufe >= 1 { epKarte }
                     ForEach(Array(teile.enumerated()), id: \.element.id) { i, teil in
                         if stufe >= erstesTeil + i {
@@ -89,6 +97,12 @@ struct ErgebnisView: View {
                 .animation(.spring(response: 0.45, dampingFraction: 0.7), value: stufe)
             }
             .background(Color(.systemGroupedBackground))
+            .onAppear {
+                if begleiterSpruch == nil,
+                   let b = Begleiter.nach(spielerAlle.first?.begleiter ?? "") {
+                    begleiterSpruch = b.spruch(.fund)
+                }
+            }
             .navigationTitle("Gespeichert")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -16,11 +16,26 @@ struct KampfView: View {
     @State private var umgebung: [ArtEintrag] = []
     @State private var umgebungGeladen = false
     @State private var neueBegegnung: ArtEintrag?
+    @State private var figurBlatt: Gegnerfigur?
 
     struct LaufenderKampf: Identifiable {
         let id = UUID()
         let kampf: Kampf
         let figur: Gegnerfigur?
+        /// Ein Revierkampf gegen den Rivalen: stärker und besser bezahlt.
+        var revier = false
+    }
+
+    /// Wie oft eine Figur schon verloren hat.
+    private func siege(_ f: Gegnerfigur) -> Int {
+        (spielerAlle.first?.siegeIDs ?? []).filter { $0 == f.id }.count
+    }
+
+    /// Dein Rivale ist die Figur, die am häufigsten gegen dich verloren hat und es nicht
+    /// auf sich sitzen lässt. Ab zwei Niederlagen fordert sie dein Revier.
+    private var rivale: Gegnerfigur? {
+        let frei = Gegnerfigur.alle.filter { level >= $0.abLevel }
+        return frei.map { ($0, siege($0)) }.filter { $0.1 >= 2 }.max { $0.1 < $1.1 }?.0
     }
 
     private var level: Int {
@@ -107,12 +122,35 @@ struct KampfView: View {
                          : "Die Gegner sind \(umgebung.count) Arten, die in deiner Umgebung wirklich gemeldet wurden. Wer einen wilden Kampf gewinnt, bekommt manchmal eine Begegnungskarte.")
                 }
 
+                if let r = rivale {
+                    Section {
+                        Button {
+                            starteRevier(r)
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "flame.fill").foregroundStyle(.orange).frame(width: 28)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Revierkampf gegen \(r.name)").foregroundStyle(.primary)
+                                    Text("\(siege(r))-mal verloren und immer noch nicht zufrieden. Diesmal geht es um dein Revier: Team eine Stufe stärker, Belohnung in WildMark.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .disabled(team.isEmpty)
+                    } header: {
+                        Text("Dein Rivale")
+                    } footer: {
+                        Text("Verlieren kostet nichts. Dein Revier bleibt deins, der Rivale lästert nur.")
+                    }
+                }
+
                 Section("Herausforderer") {
                     ForEach(Gegnerfigur.alle) { f in
                         let frei = level >= f.abLevel
-                        let besiegt = boni.contains { $0.kennung == "npc-\(f.id)" }
+                        let gewonnen = siege(f)
                         Button {
-                            starte(f)
+                            Klang.tippen()
+                            figurBlatt = f
                         } label: {
                             HStack {
                                 Image(systemName: frei ? f.symbol : "lock.fill").frame(width: 28)
@@ -121,17 +159,26 @@ struct KampfView: View {
                                     Text(frei ? "\(f.beschreibung) Arena: \(f.arena.rawValue), \(f.team.count) Tiere"
                                               : "Ab Level \(f.abLevel)")
                                         .font(.caption).foregroundStyle(.secondary)
+                                    if frei, gewonnen > 0 {
+                                        Text(gewonnen < f.kapitel.count
+                                             ? "Kapitel \(min(gewonnen + 1, f.kapitel.count)) von \(f.kapitel.count) offen, Revanche auf Stufe \(f.stufeNach(gewonnen))"
+                                             : "Geschichte vollständig, Revanche auf Stufe \(f.stufeNach(gewonnen))")
+                                            .font(.caption2).foregroundStyle(.orange)
+                                    }
                                 }
                                 Spacer()
-                                if besiegt {
-                                    Image(systemName: "rosette").foregroundStyle(.orange)
+                                if gewonnen > 0 {
+                                    HStack(spacing: 2) {
+                                        Image(systemName: "rosette").foregroundStyle(.orange)
+                                        if gewonnen > 1 { Text("\(gewonnen)").font(.caption2).foregroundStyle(.orange) }
+                                    }
                                 } else {
                                     Text("\(f.belohnung) EP · \(Belohnungen.wildmark(fuer: f.belohnung)) WM")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
-                        .disabled(!frei || team.isEmpty)
+                        .disabled(!frei)
                     }
                 }
             }
@@ -139,8 +186,18 @@ struct KampfView: View {
             .fullScreenCover(item: $laufend) { l in
                 ArenaView(kampf: l.kampf, figur: l.figur) { gewonnen in
                     belohnen(gewonnen: gewonnen, figur: l.figur,
-                             gegnerArten: l.kampf.gegner.map(\.taxon.wissenschaftlich))
+                             gegnerArten: l.kampf.gegner.map(\.taxon.wissenschaftlich),
+                             revier: l.revier)
                     laufend = nil
+                }
+            }
+            .sheet(item: $figurBlatt) { f in
+                FigurBlatt(figur: f, siege: siege(f), bereit: !team.isEmpty) {
+                    figurBlatt = nil
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        starte(f)
+                    }
                 }
             }
             .sheet(item: $neueBegegnung) { e in
@@ -185,19 +242,37 @@ struct KampfView: View {
     }
 
     private func starte(_ f: Gegnerfigur) {
-        let gegner = f.team.map { Kaempfer(taxon: $0, stufe: f.stufe) }
+        let stufe = f.stufeNach(siege(f))
+        let gegner = f.team.map { Kaempfer(taxon: $0, stufe: stufe) }
         laufend = LaufenderKampf(kampf: Kampf(spieler: gewaehlteKaempfer, gegner: gegner, arena: f.arena), figur: f)
     }
 
-    private func belohnen(gewonnen: Bool, figur: Gegnerfigur?, gegnerArten: [String]) {
+    /// Revierkampf: der Rivale tritt mit seinem Team in deinem Revier an, eine Stufe stärker.
+    private func starteRevier(_ f: Gegnerfigur) {
+        let stufe = f.stufeNach(siege(f)) + 1
+        let gegner = f.team.map { Kaempfer(taxon: $0, stufe: stufe) }
+        laufend = LaufenderKampf(kampf: Kampf(spieler: gewaehlteKaempfer, gegner: gegner, arena: arena),
+                                 figur: f, revier: true)
+    }
+
+    private func belohnen(gewonnen: Bool, figur: Gegnerfigur?, gegnerArten: [String], revier: Bool = false) {
         guard gewonnen else { return }
         let sp = spielerAlle.first ?? Spieler.laden(kontext)
         let ep: Int
-        if let figur, !boni.contains(where: { $0.kennung == "npc-\(figur.id)" }) {
-            ep = figur.belohnung
-            kontext.insert(Bonus(kennung: "npc-\(figur.id)", grund: "\(figur.name) besiegt", ep: ep))
+        if let figur {
+            let vorher = siege(figur)
+            ep = revier ? max(60, figur.belohnungNach(vorher) * 2) : figur.belohnungNach(vorher)
+            let grund = revier ? "Revierkampf gegen \(figur.name) gewonnen"
+                               : (vorher == 0 ? "\(figur.name) besiegt" : "Revanche gegen \(figur.name) gewonnen")
+            if vorher == 0, !boni.contains(where: { $0.kennung == "npc-\(figur.id)" }) {
+                kontext.insert(Bonus(kennung: "npc-\(figur.id)", grund: grund, ep: ep))
+                sp.merke(grund)
+            } else {
+                kontext.insert(Bonus(kennung: "kampf-\(UUID().uuidString)", grund: grund, ep: ep))
+            }
+            sp.siegeIDs.append(figur.id)
         } else {
-            ep = figur == nil ? 30 * gegnerArten.count : 20
+            ep = 30 * gegnerArten.count
             kontext.insert(Bonus(kennung: "kampf-\(UUID().uuidString)", grund: "Kampf gewonnen", ep: ep))
         }
         sp.marken += Belohnungen.wildmark(fuer: ep)
@@ -324,6 +399,8 @@ struct ArenaView: View {
     @ObservedObject var kampf: Kampf
     let figur: Gegnerfigur?
     let fertig: (Bool) -> Void
+
+    @Query private var spielerAlle: [Spieler]
 
     @State private var wechselOffen = false
     @State private var zielAktion: Zielaktion?
@@ -621,6 +698,10 @@ struct ArenaView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
+                if let b = Begleiter.nach(spielerAlle.first?.begleiter ?? "") {
+                    BegleiterBlase(begleiter: b, text: b.spruch(gewonnen ? .sieg : .niederlage), groesse: 54)
+                        .padding(.horizontal, 14)
+                }
                 Button(gewonnen ? "Gewonnen! Belohnung holen" : "Zurück") { fertig(gewonnen) }
                     .buttonStyle(.borderedProminent)
                     .tint(gewonnen ? .green : .gray)
@@ -681,6 +762,94 @@ struct ArenaView: View {
                 }
                 try? await Task.sleep(for: .milliseconds(700))
                 withAnimation { if schadenZeigen?.beiGegner == false { schadenZeigen = nil } }
+            }
+        }
+    }
+}
+
+/// Das Blatt einer Figur: wer sie ist, was man von ihr schon weiß und was es zu holen gibt.
+/// Die Kapitel schaltet man mit Siegen frei, deshalb lohnt sich eine Revanche auch dann,
+/// wenn man die Figur schon besiegt hat.
+struct FigurBlatt: View {
+    let figur: Gegnerfigur
+    let siege: Int
+    let bereit: Bool
+    let antreten: () -> Void
+
+    @Environment(\.dismiss) private var schliessen
+
+    private var offeneKapitel: Int { min(siege + 1, figur.kapitel.count) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(alignment: .top, spacing: 14) {
+                        Image(systemName: figur.symbol)
+                            .font(.system(size: 40))
+                            .foregroundStyle(.green)
+                            .frame(width: 60)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(figur.name).font(.title3.bold())
+                            Text(figur.beschreibung).font(.caption).foregroundStyle(.secondary)
+                            Label("\(figur.arena.rawValue), Stufe \(figur.stufeNach(siege))",
+                                  systemImage: figur.arena.symbol)
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    Text("„\(figur.spruch)“").font(.footnote).italic()
+                }
+
+                Section("Die Geschichte") {
+                    ForEach(Array(figur.kapitel.enumerated()), id: \.offset) { i, text in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: i < offeneKapitel ? "book.fill" : "lock.fill")
+                                .foregroundStyle(i < offeneKapitel ? .green : .secondary)
+                                .frame(width: 20)
+                            if i < offeneKapitel {
+                                Text(text).font(.footnote)
+                            } else {
+                                Text("Gewinne \(i) Mal, dann erzählt sie weiter.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
+                Section("Ihr Team") {
+                    ForEach(figur.team, id: \.wissenschaftlich) { t in
+                        HStack(spacing: 10) {
+                            TierBild(taxon: t, groesse: 44)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(t.deutsch)
+                                Text(Kampfwerte.fuer(t, stufe: figur.stufeNach(siege)).nahrung.rawValue)
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    Button {
+                        antreten()
+                    } label: {
+                        Label(siege == 0 ? "Antreten" : "Revanche", systemImage: "bolt.shield.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!bereit)
+                } footer: {
+                    Text(bereit
+                         ? "Belohnung: \(figur.belohnungNach(siege)) EP und \(Belohnungen.wildmark(fuer: figur.belohnungNach(siege))) WildMark."
+                         : "Wähle zuerst Tiere für dein Team.")
+                }
+            }
+            .navigationTitle(siege == 0 ? "Herausforderer" : "Schon \(siege)× besiegt")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Zurück") { schliessen() }
+                }
             }
         }
     }

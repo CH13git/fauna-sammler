@@ -44,6 +44,45 @@ struct Gegnerfigur: Identifiable {
               gattung: String(wiss.split(separator: " ").first ?? ""))
     }
 
+    /// Die Geschichte der Figur: Kapitel für Kapitel. Das erste steht vor dem ersten Kampf,
+    /// jedes weitere schaltet ein Sieg frei. So wird aus einem Gegner eine Person.
+    var kapitel: [String] {
+        switch id {
+        case "imkerin":
+            return ["Ida hat vierzig Völker und kennt jede Blüte im Umkreis von drei Kilometern. Sie misstraut jedem, der Bienen und Wespen verwechselt.",
+                    "Nach dem Kampf zeigt sie dir ihre Waage unter dem Stock: jedes Gramm pro Tag verrät, was gerade blüht.",
+                    "Sie gibt dir eine Tüte Saatgut. „Wildblumen. Keine bunte Mischung aus dem Baumarkt, die ist für die Mülltonne.“"]
+        case "teich":
+            return ["Tom watet seit dreißig Jahren durch dasselbe Schilf. Er sagt, der Teich sei ein Tagebuch, man müsse nur lesen können.",
+                    "Er zeigt dir, wie man kescht, ohne den Grund aufzuwühlen, und wie man Molche an der Kehle unterscheidet.",
+                    "Er vertraut dir seine Zählkarte für die Krötenwanderung an. Die führt sonst niemand außer ihm."]
+        case "kaefer":
+            return ["Karla dreht jeden Stein um und legt ihn genau so zurück. Wer das nicht tut, bekommt Ärger mit ihr.",
+                    "Sie erklärt dir den Unterschied zwischen Laufkäfer und Mistkäfer, bis du ihn im Schlaf aufsagen kannst.",
+                    "Sie nimmt dich mit zu ihrem besten Totholzhaufen. Die Stelle verrät sie niemandem sonst."]
+        case "nacht":
+            return ["Nils geht seine Runde, seit die Straßenlaternen noch gelb waren. Er weiß, welche Lampe welche Falter anzieht.",
+                    "Er leiht dir seinen Fledermausdetektor und zeigt, wie man Zwerg- und Breitflügelfledermaus am Knattern erkennt.",
+                    "Er sagt, du siehst inzwischen mehr als die meisten am Tag. Von ihm ist das ein großes Lob."]
+        case "foersterin":
+            return ["Frieda hat den Wald von ihrer Mutter übernommen. Sie kennt jeden Hochsitz und jede Wildwechselspur.",
+                    "Sie nimmt dich zur Dämmerung mit an den Waldrand und sagt zwei Stunden kein Wort. Dann kommt das Rudel.",
+                    "Sie trägt dich in ihr Revierbuch ein. „Wer hier etwas zählt, gehört dazu.“"]
+        default:
+            return ["Paula hat vier Bestimmungsbücher geschrieben und das dickste nie veröffentlicht, weil es nie fertig wird.",
+                    "Sie liest deine Fundliste wie ein Prüfer und findet zwei Verwechslungen. Beide hast du danach nie wieder gemacht.",
+                    "Sie fragt, ob du deine Daten melden willst. Von ihr ist das die höchste Form von Respekt."]
+        }
+    }
+
+    /// Jede Revanche macht die Figur stärker, höchstens um drei Stufen.
+    func stufeNach(_ siege: Int) -> Int { stufe + min(siege, 3) }
+
+    /// Der erste Sieg bringt die volle Belohnung, Revanchen weniger, aber nie nichts.
+    func belohnungNach(_ siege: Int) -> Int {
+        siege == 0 ? belohnung : max(40, belohnung / (siege + 2))
+    }
+
     /// Was die Figur vor dem Kampf sagt, und wie sie auf Sieg oder Niederlage reagiert.
     var spruch: String {
         switch id {

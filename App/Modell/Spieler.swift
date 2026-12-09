@@ -33,6 +33,10 @@ final class Spieler {
     var trainingBeste: Int = 0
     /// Verdiente Glanzkarten voller Sammelserien (siehe `Serie`).
     var glanzkarten: [String] = []
+    /// Wissenschaftlicher Name des Begleittiers, leer heißt keiner (siehe `Begleiter`).
+    var begleiter: String = ""
+    /// Besiegte Figuren, einmal pro Sieg eingetragen (siehe `Gegnerfigur`).
+    var siegeIDs: [String] = []
 
     init() {
         marken = 0

@@ -15,7 +15,7 @@ struct LagerView: View {
     @State private var ziel: Reiseziel?
 
     private enum Reiseziel: String, Identifiable {
-        case sichtungen, profil, saisons, ziele, werkstatt, expeditionen, revier, avatar, training
+        case sichtungen, profil, saisons, ziele, werkstatt, expeditionen, revier, avatar, training, begleiter
         var id: String { rawValue }
     }
 
@@ -34,6 +34,7 @@ struct LagerView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     kopfzeile
+                    begleiterZeile
                     kameraKnopf
                     saisonStreifen
                     zuletztGefunden
@@ -57,6 +58,7 @@ struct LagerView: View {
                 case .revier: RevierAusbauView()
                 case .avatar: AvatarView()
                 case .training: TrainingView()
+                case .begleiter: BegleiterView()
                 }
             }
             .onAppear {
@@ -250,6 +252,22 @@ struct LagerView: View {
         }
     }
 
+    // MARK: Begleiter
+
+    /// Der Begleiter sitzt oben im Lager und sagt etwas, passend zu Tag oder Nacht.
+    @ViewBuilder private var begleiterZeile: some View {
+        if let b = Begleiter.nach(spielerAlle.first?.begleiter ?? "") {
+            Button {
+                Klang.tippen()
+                ziel = .begleiter
+            } label: {
+                BegleiterBlase(begleiter: b, text: b.spruch(istNacht ? .nacht : .lager))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 18)
+        }
+    }
+
     // MARK: Wege
 
     private var wege: some View {
@@ -260,15 +278,19 @@ struct LagerView: View {
             }
             HStack(spacing: 10) {
                 weg("Training", "questionmark.diamond.fill", Color(red: 0.20, green: 0.56, blue: 0.70)) { ziel = .training }
+                weg("Mein Begleiter", "pawprint.circle.fill", Color(red: 0.76, green: 0.42, blue: 0.30)) { ziel = .begleiter }
+            }
+            HStack(spacing: 10) {
                 weg("Ziele", "target", Color(red: 0.90, green: 0.52, blue: 0.26)) { ziel = .ziele }
-            }
-            HStack(spacing: 10) {
                 weg("Werkstatt", "wrench.and.screwdriver.fill", Color(red: 0.30, green: 0.70, blue: 0.60)) { ziel = .werkstatt }
-                weg("Mein Forscher", "person.crop.square.fill", Color(red: 0.42, green: 0.56, blue: 0.86)) { ziel = .avatar }
             }
             HStack(spacing: 10) {
+                weg("Mein Forscher", "person.crop.square.fill", Color(red: 0.42, green: 0.56, blue: 0.86)) { ziel = .avatar }
                 weg("Saisons", "calendar", Color(red: 0.36, green: 0.68, blue: 0.52)) { ziel = .saisons }
+            }
+            HStack(spacing: 10) {
                 weg("Meine Sichtungen", "list.bullet.rectangle", Color(red: 0.44, green: 0.46, blue: 0.80)) { ziel = .sichtungen }
+                weg("Profil", "person.crop.circle", Color(red: 0.62, green: 0.40, blue: 0.78)) { ziel = .profil }
             }
         }
         .padding(.horizontal, 18)
