@@ -7,6 +7,7 @@ struct KampfView: View {
     @Query private var sichtungen: [Sichtung]
     @Query private var boni: [Bonus]
     @Query private var spielerAlle: [Spieler]
+    @Query private var bauten: [Revierbau]
     @EnvironmentObject private var standort: Standort
 
     @State private var team: Set<String> = []
@@ -116,6 +117,9 @@ struct KampfView: View {
                     .disabled(team.isEmpty)
                 } header: {
                     Text("Wilde Tiere")
+                    if let z = zustandHier {
+                        RevierzustandZeile(zustand: z, zeigeRat: false)
+                    }
                 } footer: {
                     Text(umgebung.isEmpty
                          ? "Die Gegner kommen aus der Jahreszeit. Mit Internet und Standort treten echte Arten aus deiner Umgebung an."
@@ -226,9 +230,15 @@ struct KampfView: View {
         }
     }
 
+    /// Zustand des Reviers, in dem man gerade steht.
+    private var zustandHier: Revierzustand? {
+        Revierzustand.hier(standort.letzterOrt, sichtungen: sichtungen, bauten: bauten)
+    }
+
     private func starteWild() {
         let anzahl = min(3, 1 + level / 4)
-        let stufe = min(5, 1 + level / 5)
+        // Ein gut ausgebautes Revier zieht stärkere Tiere an.
+        let stufe = min(5, 1 + level / 5 + (zustandHier?.gegnerStufen ?? 0))
         // Zuerst echte Arten aus der Umgebung, sonst was gerade Saison hat.
         let pool = umgebung.isEmpty ? ArtenKatalog.geteilt.eintraege.filter { $0.hatSaison() } : umgebung
         let quelle = pool.isEmpty ? ArtenKatalog.geteilt.eintraege : pool
@@ -272,7 +282,9 @@ struct KampfView: View {
             }
             sp.siegeIDs.append(figur.id)
         } else {
-            ep = 30 * gegnerArten.count
+            // Im besser ausgebauten Revier sind die Gegner stärker und zahlen mehr.
+            let aufschlag = 1 + 0.25 * Double(zustandHier?.gegnerStufen ?? 0)
+            ep = Int((Double(30 * gegnerArten.count) * aufschlag).rounded())
             kontext.insert(Bonus(kennung: "kampf-\(UUID().uuidString)", grund: "Kampf gewonnen", ep: ep))
         }
         sp.marken += Belohnungen.wildmark(fuer: ep)

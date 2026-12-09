@@ -60,6 +60,15 @@ struct RevierAusbauView: View {
                 if let aktuell, let stand = reviere.first(where: { $0.kachel.kennung == aktuell }) {
                     let gebaut = Set(bauten.filter { $0.kachel == aktuell }.map(\.ausbauID))
                     Section {
+                        RevierzustandZeile(zustand: Revierzustand.fuer(kachel: aktuell,
+                                                                       sichtungen: sichtungen,
+                                                                       bauten: bauten))
+                    } header: {
+                        Text("Zustand dieses Reviers")
+                    } footer: {
+                        Text("Der Zustand zählt Arten, Tiergruppen, Monate und Ausbauten. Er entscheidet, wie stark die wilden Gegner hier sind und wie viel ein Kampf hier bringt.")
+                    }
+                    Section {
                         ForEach(Ausbau.alle) { a in
                             zeile(a, revier: aktuell, stufe: stand.stufe, gebaut: gebaut.contains(a.id), sp: sp)
                         }

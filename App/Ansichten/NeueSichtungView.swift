@@ -11,6 +11,7 @@ struct NeueSichtungView: View {
     @Query private var bestehende: [Sichtung]
     @Query private var spielerAlle: [Spieler]
     @Query private var bauten: [Revierbau]
+    @Query private var laeufe: [Erhebungslauf]
 
     @State private var kameraOffen = false
     @State private var mediathekAuswahl: PhotosPickerItem?
@@ -416,6 +417,11 @@ struct NeueSichtungView: View {
                          occurrenceID: "urn:uuid:" + id)
         s.lifeStage = stadium.rawValue
         s.sex = geschlecht == "unbekannt" ? nil : geschlecht
+        // Läuft gerade eine Erhebung, gehört dieser Fund dazu.
+        if let lauf = Erhebungslauf.laufend(laeufe) {
+            s.eventID = lauf.kennung
+            s.samplingProtocol = lauf.art?.protokoll
+        }
         let leer = { (t: String) -> String? in
             let x = t.trimmingCharacters(in: .whitespaces)
             return x.isEmpty ? nil : x

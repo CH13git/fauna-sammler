@@ -81,6 +81,18 @@ enum Belohnungen {
             }
         }
 
+        // Naturkalender: ein Ereignis im laufenden Fenster erledigt, einmal pro Jahr.
+        for ereignis in Naturereignis.alle where ereignis.laeuft() && ereignis.erledigt(sichtungen) {
+            let kennung = Naturereignis.bonusKennung(ereignis, jahr: jahr)
+            guard !vorhanden.contains(kennung) else { continue }
+            let text = "Naturkalender: \(ereignis.name)"
+            kontext.insert(Bonus(kennung: kennung, grund: text, ep: ereignis.ep))
+            neu.append(Vergabe(text: text, ep: ereignis.ep, symbol: ereignis.symbol,
+                               wildmark: ereignis.wildmark))
+            spieler?.marken += ereignis.wildmark
+            spieler?.merke(text)
+        }
+
         // Volle Sammelserien: Glanzkarte, EP und WildMark, jede Serie einmal.
         var anzahlen: [String: Int] = [:]
         for s in sichtungen where !s.istHaustierOderZoo { anzahlen[s.scientificName, default: 0] += 1 }

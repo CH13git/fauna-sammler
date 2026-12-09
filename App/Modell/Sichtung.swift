@@ -41,6 +41,10 @@ final class Sichtung {
     // Spiel
     /// Bewertung des Belegfotos, 1 bis 3 Sterne (siehe `Fotobewertung`).
     var fotoSterne: Int?
+    /// Methode der Erhebung, zu der dieser Fund gehört (Darwin Core `samplingProtocol`).
+    var samplingProtocol: String? = nil
+    /// Kennung des Erhebungsdurchgangs (Darwin Core `eventID`), siehe `Erhebungslauf`.
+    var eventID: String? = nil
     /// Kennung eines Sondermoments (siehe `Sondermoment`), falls einer gezogen wurde.
     var sondermoment: String?
     var erfahrungspunkte: Int
@@ -90,6 +94,8 @@ final class Sichtung {
         self.behavior = nil
         self.eventRemarks = nil
         self.fotoSterne = nil
+        self.samplingProtocol = nil
+        self.eventID = nil
         self.sondermoment = nil
         self.erfahrungspunkte = erfahrungspunkte
         self.ausAppKamera = ausAppKamera
@@ -134,6 +140,8 @@ final class Sichtung {
             ("habitat", habitat ?? ""),
             ("behavior", behavior ?? ""),
             ("eventRemarks", eventRemarks ?? ""),
+            ("eventID", eventID ?? ""),
+            ("samplingProtocol", samplingProtocol ?? ""),
         ]
     }
 }

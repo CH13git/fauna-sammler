@@ -9,13 +9,15 @@ struct LagerView: View {
     @Query(sort: \Sichtung.eventDate, order: .reverse) private var sichtungen: [Sichtung]
     @Query private var boni: [Bonus]
     @Query private var spielerAlle: [Spieler]
+    @Query private var laeufe: [Erhebungslauf]
 
     @State private var neueSichtung = false
     @State private var pulsiert = false
     @State private var ziel: Reiseziel?
 
     private enum Reiseziel: String, Identifiable {
-        case sichtungen, profil, saisons, ziele, werkstatt, expeditionen, revier, avatar, training, begleiter
+        case sichtungen, profil, saisons, ziele, werkstatt, expeditionen, revier, avatar, training, begleiter,
+             kalender, erhebung
         var id: String { rawValue }
     }
 
@@ -35,6 +37,9 @@ struct LagerView: View {
                 VStack(spacing: 20) {
                     kopfzeile
                     begleiterZeile
+                    NaturkalenderStreifen(sichtungen: sichtungen) { ziel = .kalender }
+                        .padding(.horizontal, 18)
+                    erhebungStreifen
                     kameraKnopf
                     saisonStreifen
                     zuletztGefunden
@@ -59,6 +64,8 @@ struct LagerView: View {
                 case .avatar: AvatarView()
                 case .training: TrainingView()
                 case .begleiter: BegleiterView()
+                case .kalender: NaturkalenderView()
+                case .erhebung: ErhebungView()
                 }
             }
             .onAppear {
@@ -268,10 +275,44 @@ struct LagerView: View {
         }
     }
 
+    /// Läuft eine Erhebung, zeigt das Lager die Restzeit, damit man sie nicht vergisst.
+    @ViewBuilder private var erhebungStreifen: some View {
+        if let lauf = Erhebungslauf.laufend(laeufe), let art = lauf.art {
+            Button {
+                Klang.tippen()
+                ziel = .erhebung
+            } label: {
+                TimelineView(.periodic(from: .now, by: 1)) { zeit in
+                    let rest = lauf.restSekunden(zeit.date)
+                    HStack(spacing: 10) {
+                        Image(systemName: "stopwatch.fill").foregroundStyle(art.farbe).frame(width: 24)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(art.name) läuft").font(.subheadline.weight(.semibold))
+                            Text(rest >= 0
+                                 ? "Noch \(rest / 60):\(String(format: "%02d", max(0, rest % 60))) Minuten"
+                                 : "Zeit ist um, Erhebung noch offen")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(art.farbe.opacity(0.18)))
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 18)
+        }
+    }
+
     // MARK: Wege
 
     private var wege: some View {
         VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                weg("Erhebungen", "stopwatch.fill", Color(red: 0.26, green: 0.62, blue: 0.70)) { ziel = .erhebung }
+                weg("Naturkalender", "calendar.badge.clock", Color(red: 0.84, green: 0.56, blue: 0.26)) { ziel = .kalender }
+            }
             HStack(spacing: 10) {
                 weg("Expeditionen", "map.fill", Color(red: 0.24, green: 0.60, blue: 0.42)) { ziel = .expeditionen }
                 weg("Revier ausbauen", "hammer.fill", Color(red: 0.72, green: 0.48, blue: 0.26)) { ziel = .revier }
