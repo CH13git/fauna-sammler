@@ -27,6 +27,12 @@ final class Spieler {
     var avatarHintergrund: String = "grund-wiese"
     /// Arten, die man nur im Kampf gewonnen hat: die Begegnungskarten im Sammelheft.
     var begegnungen: [String] = []
+    /// Gemeisterte Verwechslungspaare (siehe `Verwechslung`).
+    var gelernt: [String] = []
+    var trainingRunden: Int = 0
+    var trainingBeste: Int = 0
+    /// Verdiente Glanzkarten voller Sammelserien (siehe `Serie`).
+    var glanzkarten: [String] = []
 
     init() {
         marken = 0

@@ -15,14 +15,26 @@ struct SammelheftView: View {
     @State private var steckbrief: ArtEintrag?
 
     enum Heftmodus: String, CaseIterable, Identifiable {
-        case gruppen, themen, meine, begegnungen
+        case gruppen, themen, serien, varianten, meine, begegnungen
         var id: String { rawValue }
         var name: String {
             switch self {
             case .gruppen: return "Tiergruppen"
             case .themen: return "Themen"
+            case .serien: return "Serien"
+            case .varianten: return "Varianten"
             case .meine: return "Meine Funde"
             case .begegnungen: return "Begegnungen"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .gruppen: return "square.grid.2x2.fill"
+            case .themen: return "books.vertical.fill"
+            case .serien: return "sparkles"
+            case .varianten: return "arrow.triangle.branch"
+            case .meine: return "folder.fill"
+            case .begegnungen: return "bolt.shield.fill"
             }
         }
     }
@@ -89,6 +101,8 @@ struct SammelheftView: View {
         case .begegnungen:
             let liste = begegnungen
             basis = katalog.filter { liste.contains($0.art) }
+        case .serien, .varianten:
+            basis = []
         }
         let suchbegriff = suche.trimmingCharacters(in: .whitespaces).lowercased()
         let zahlen = anzahlen
@@ -110,33 +124,12 @@ struct SammelheftView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     umschalter
-                    seitenReiter
-                    kopf(gefunden: gefunden, gesamt: liste.count)
-
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 14) {
-                        ForEach(liste) { e in
-                            // Begegnungskarten sind aufgedeckt, auch ohne eigenen Fund.
-                            let anz = modus == .begegnungen ? max(1, zahlen[e.art] ?? 0) : (zahlen[e.art] ?? 0)
-                            Sammelkarte(eintrag: e, anzahl: anz,
-                                        breite: 150, eigenesFoto: bilder[e.art]) {
-                                steckbrief = e
-                            }
-                        }
-                        if modus == .meine {
-                            ForEach(eigeneOhneEintrag) { s in
-                                EigeneKarte(sichtung: s, anzahl: zahlen[s.scientificName] ?? 1, breite: 150)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 12)
-
-                    if liste.isEmpty && !(modus == .meine && !eigeneOhneEintrag.isEmpty) {
-                        Text(modus == .meine
-                             ? "Noch keine eigenen Funde. Fotografiere dein erstes Tier."
-                             : (modus == .begegnungen
-                                ? "Noch keine Begegnungskarten. Gewinne einen Kampf gegen wilde Tiere."
-                                : "Auf dieser Seite ist gerade nichts zu sehen."))
-                            .foregroundStyle(.secondary).padding()
+                    if modus == .serien {
+                        serienSeite(zahlen)
+                    } else if modus == .varianten {
+                        variantenSeite(zahlen)
+                    } else {
+                        kartenSeite(zahlen: zahlen, bilder: bilder, liste: liste, gefunden: gefunden)
                     }
                 }
                 .padding(.vertical, 8)
@@ -169,6 +162,8 @@ struct SammelheftView: View {
         case .gruppen: return Tiergruppe.nach(seite).farbe
         case .meine: return Color(red: 0.36, green: 0.72, blue: 0.46)
         case .begegnungen: return Color(red: 0.85, green: 0.47, blue: 0.22)
+        case .serien: return Color(red: 0.88, green: 0.68, blue: 0.20)
+        case .varianten: return Color(red: 0.26, green: 0.66, blue: 0.56)
         }
     }
 
@@ -180,18 +175,33 @@ struct SammelheftView: View {
     }
 
     private var umschalter: some View {
-        Picker("", selection: $modus) {
-            ForEach(Heftmodus.allCases) { m in Text(m.name).tag(m) }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Heftmodus.allCases) { m in
+                    reiter(name: m.name, symbol: m.symbol, farbe: farbeFuer(m), aktiv: m == modus) {
+                        modus = m
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
         }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 12)
-        .onChange(of: modus) { _, _ in Klang.tippen() }
+    }
+
+    private func farbeFuer(_ m: Heftmodus) -> Color {
+        switch m {
+        case .gruppen: return Color(red: 0.30, green: 0.58, blue: 0.80)
+        case .themen: return Color(red: 0.62, green: 0.44, blue: 0.80)
+        case .serien: return Color(red: 0.88, green: 0.68, blue: 0.20)
+        case .varianten: return Color(red: 0.26, green: 0.66, blue: 0.56)
+        case .meine: return Color(red: 0.36, green: 0.72, blue: 0.46)
+        case .begegnungen: return Color(red: 0.85, green: 0.47, blue: 0.22)
+        }
     }
 
     private var seitenReiter: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                if modus == .meine || modus == .begegnungen {
+                if modus == .meine || modus == .begegnungen || modus == .serien || modus == .varianten {
                     EmptyView()
                 } else if modus == .themen {
                     ForEach(Sammelthema.alle) { t in
@@ -235,6 +245,8 @@ struct SammelheftView: View {
         case .gruppen: return Tiergruppe.nach(seite).name
         case .meine: return "Meine Funde"
         case .begegnungen: return "Begegnungen"
+        case .serien: return "Serien"
+        case .varianten: return "Varianten"
         }
     }
 
@@ -265,5 +277,149 @@ struct SammelheftView: View {
             }
         }
         .padding(.horizontal, 14)
+    }
+
+    // MARK: Kartenseite
+
+    /// Die normalen Heftseiten: Reiter, Fortschritt und das Raster der Sammelkarten.
+    private func kartenSeite(zahlen: [String: Int], bilder: [String: String],
+                             liste: [ArtEintrag], gefunden: Int) -> some View {
+        VStack(spacing: 14) {
+            seitenReiter
+            kopf(gefunden: gefunden, gesamt: liste.count)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 14) {
+                ForEach(liste) { e in
+                    // Begegnungskarten sind aufgedeckt, auch ohne eigenen Fund.
+                    let anz = modus == .begegnungen ? max(1, zahlen[e.art] ?? 0) : (zahlen[e.art] ?? 0)
+                    Sammelkarte(eintrag: e, anzahl: anz,
+                                breite: 150, eigenesFoto: bilder[e.art]) {
+                        steckbrief = e
+                    }
+                }
+                if modus == .meine {
+                    ForEach(eigeneOhneEintrag) { s in
+                        EigeneKarte(sichtung: s, anzahl: zahlen[s.scientificName] ?? 1, breite: 150)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+
+            if liste.isEmpty && !(modus == .meine && !eigeneOhneEintrag.isEmpty) {
+                Text(modus == .meine
+                     ? "Noch keine eigenen Funde. Fotografiere dein erstes Tier."
+                     : (modus == .begegnungen
+                        ? "Noch keine Begegnungskarten. Gewinne einen Kampf gegen wilde Tiere."
+                        : "Auf dieser Seite ist gerade nichts zu sehen."))
+                    .foregroundStyle(.secondary).padding()
+            }
+        }
+    }
+
+    // MARK: Serienseite
+
+    private func serienSeite(_ zahlen: [String: Int]) -> some View {
+        let bilder = fotos
+        return VStack(spacing: 16) {
+            Text("Eine Serie sind Arten, die wirklich zusammen an einem Ort leben. Wer eine Serie voll hat, bekommt ihre Glanzkarte.")
+                .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).padding(.horizontal, 20)
+
+            ForEach(Serie.alle) { serie in
+                let stand = serie.stand(zahlen)
+                let voll = stand == serie.arten.count
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: voll ? "sparkles" : serie.symbol)
+                            .foregroundStyle(voll ? Color(red: 0.85, green: 0.62, blue: 0.16) : serie.farbe)
+                        Text(serie.name).font(.headline)
+                        Spacer()
+                        Text("\(stand) von \(serie.arten.count)")
+                            .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    Text(serie.erklaerung).font(.caption).foregroundStyle(.secondary)
+                    ProgressView(value: Double(stand), total: Double(serie.arten.count))
+                        .tint(voll ? Color(red: 0.85, green: 0.62, blue: 0.16) : serie.farbe)
+                    if voll {
+                        Label("\(serie.ep) EP und \(serie.wildmark) WildMark verdient", systemImage: "checkmark.seal.fill")
+                            .font(.caption).foregroundStyle(.green)
+                    } else {
+                        Text("Belohnung: \(serie.ep) EP, \(serie.wildmark) WildMark und die Glanzkarte")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            if voll { Glanzkarte(serie: serie, breite: 124) }
+                            ForEach(serie.eintraege()) { e in
+                                Sammelkarte(eintrag: e, anzahl: zahlen[e.art] ?? 0,
+                                            breite: 124, eigenesFoto: bilder[e.art]) {
+                                    steckbrief = e
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemGroupedBackground)))
+                .padding(.horizontal, 12)
+            }
+        }
+    }
+
+    // MARK: Variantenseite
+
+    /// Arten, bei denen es Varianten zu holen gibt: erst die eigenen Funde, dann Arten, bei denen
+    /// Männchen und Weibchen verschieden aussehen.
+    private var variantenArten: [ArtEintrag] {
+        let katalog = ArtenKatalog.geteilt
+        let zahlen = anzahlen
+        let meine = Set(zahlen.keys)
+        let eigene = meine.compactMap { katalog.eintrag(fuer: $0) }
+            .filter(Variante.lohnend)
+            .sorted { $0.name < $1.name }
+        let offen = Variante.zweigestaltig.filter { !meine.contains($0) }
+            .compactMap { katalog.eintrag(fuer: $0) }
+            .sorted { $0.name < $1.name }
+        return eigene + offen
+    }
+
+    private func variantenSeite(_ zahlen: [String: Int]) -> some View {
+        let arten = variantenArten
+        return VStack(spacing: 16) {
+            Text("Dasselbe Tier sieht verschieden aus: Männchen und Weibchen, Jungtier, Raupe, Puppe. Jede Gestalt ist eine eigene Karte.")
+                .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).padding(.horizontal, 20)
+
+            if arten.isEmpty {
+                Text("Noch keine Funde mit Varianten. Fotografiere ein Tier und sage in der Eingabe, ob es ein Männchen, ein Weibchen oder ein Jungtier war.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).padding()
+            }
+
+            ForEach(arten) { e in
+                let moeglich = Variante.fuer(e)
+                let hat = Variante.gesammelt(sichtungen, art: e.art)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(e.name).font(.headline)
+                        Spacer()
+                        Text("\(moeglich.filter { hat.contains($0.id) }.count) von \(moeglich.count)")
+                            .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(moeglich) { v in
+                                VariantenKarte(eintrag: e, variante: v, hat: hat.contains(v.id), breite: 112)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemGroupedBackground)))
+                .padding(.horizontal, 12)
+            }
+        }
     }
 }

@@ -88,6 +88,17 @@ struct ProfilView: View {
                     Label("Expeditionen", systemImage: "map")
                 }
                 NavigationLink {
+                    TrainingView()
+                } label: {
+                    HStack {
+                        Label("Verwechslungs-Training", systemImage: "questionmark.diamond")
+                        Spacer()
+                        Text("\(sp.gelernt.count) von \(Verwechslung.spielbar().count)")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+
+                NavigationLink {
                     ZieleView()
                 } label: {
                     Label("Ziele: Tiefe, Breite, Treue", systemImage: "target")

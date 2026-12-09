@@ -81,6 +81,20 @@ enum Belohnungen {
             }
         }
 
+        // Volle Sammelserien: Glanzkarte, EP und WildMark, jede Serie einmal.
+        var anzahlen: [String: Int] = [:]
+        for s in sichtungen where !s.istHaustierOderZoo { anzahlen[s.scientificName, default: 0] += 1 }
+        for serie in Serie.alle where serie.voll(anzahlen) {
+            let kennung = Serie.bonusKennung(serie)
+            guard !vorhanden.contains(kennung) else { continue }
+            let text = "Serie vollständig: \(serie.name)"
+            kontext.insert(Bonus(kennung: kennung, grund: text, ep: serie.ep))
+            neu.append(Vergabe(text: text, ep: serie.ep, symbol: "sparkles", wildmark: serie.wildmark))
+            spieler?.marken += serie.wildmark
+            spieler?.merke("Glanzkarte verdient: \(serie.name)")
+            if let sp = spieler, !sp.glanzkarten.contains(serie.id) { sp.glanzkarten.append(serie.id) }
+        }
+
         if !neu.isEmpty { try? kontext.save() }
         return neu
     }

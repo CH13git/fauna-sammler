@@ -32,6 +32,7 @@ struct NeueSichtungView: View {
     @State private var haustier = false
     @State private var anzahl = 1
     @State private var stadium: Lebensstadium = .erwachsen
+    @State private var geschlecht = "unbekannt"
     @State private var notiz = ""
     @State private var lebensraum = ""
     @State private var verhalten = ""
@@ -69,7 +70,34 @@ struct NeueSichtungView: View {
                                     zeit: zeit, ort: ort, bestehende: bestehende, mitSchluessel: mitSchluessel,
                                     stadium: stadium, sterne: katalogEintrag(taxon)?.sterne,
                                     fotoSterne: fotoBewertung?.sterne,
-                                    revierBonus: revierBonus)
+                                    revierBonus: revierBonus,
+                                    neueVariante: neueVariante)
+    }
+
+    /// Varianten, die man bei dieser Art überhaupt angeben kann.
+    private var variantenMoeglich: [Variante] {
+        guard let t = taxon, let e = katalogEintrag(t) else { return [] }
+        return Variante.fuer(e)
+    }
+
+    /// Welche Variante dieser Fund wäre, aus Entwicklungsstufe und Geschlecht.
+    private var varianteJetzt: Variante? {
+        guard let t = taxon, let e = katalogEintrag(t) else { return nil }
+        let moeglich = Variante.fuer(e)
+        if stadium != .erwachsen,
+           let v = moeglich.first(where: { $0.id == "stadium-\(stadium.rawValue)" }) { return v }
+        switch geschlecht {
+        case "male": return moeglich.first { $0.id == "m" }
+        case "female": return moeglich.first { $0.id == "w" }
+        default: return moeglich.first { $0.id == "stadium-\(stadium.rawValue)" }
+        }
+    }
+
+    /// Name der Variante, wenn sie neu im Heft wäre.
+    private var neueVariante: String? {
+        guard !haustier, let t = taxon, t.rang == .art, let v = varianteJetzt else { return nil }
+        let hat = Variante.gesammelt(bestehende, art: t.wissenschaftlich)
+        return hat.contains(v.id) ? nil : v.name
     }
 
     private var revierBonus: (anteil: Double, grund: String?) {
@@ -273,6 +301,17 @@ struct NeueSichtungView: View {
                     Text(st.name(ordnung: taxon?.ordnung, klasse: taxon?.klasse)).tag(st)
                 }
             }
+            if !variantenMoeglich.filter({ $0.id == "m" }).isEmpty {
+                Picker("Geschlecht", selection: $geschlecht) {
+                    Text("unbekannt").tag("unbekannt")
+                    Text("Männchen").tag("male")
+                    Text("Weibchen").tag("female")
+                }
+                if let v = neueVariante {
+                    Label("Neue Variante im Heft: \(v)", systemImage: "sparkles")
+                        .font(.caption).foregroundStyle(.green)
+                }
+            }
             if let t = taxon, let e = katalogEintrag(t) {
                 LabeledContent("Lexikon", value: "\(e.nummer) · \(String(repeating: "★", count: e.sterne))")
                 if let g = e.gefaehrdung, g.warnt {
@@ -376,6 +415,7 @@ struct NeueSichtungView: View {
                          istHaustierOderZoo: haustier,
                          occurrenceID: "urn:uuid:" + id)
         s.lifeStage = stadium.rawValue
+        s.sex = geschlecht == "unbekannt" ? nil : geschlecht
         let leer = { (t: String) -> String? in
             let x = t.trimmingCharacters(in: .whitespaces)
             return x.isEmpty ? nil : x

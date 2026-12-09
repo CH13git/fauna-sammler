@@ -16,6 +16,8 @@ enum Spielregeln {
     static let neueArtBonus = 100
     static let schluesselBonus = 0.5
     static let neueStufeBonus = 50
+    /// Bonus für eine neue Gestalt derselben Art (Männchen, Weibchen, Jungtier).
+    static let variantenBonus = 15
     static let ketteBonus = 200
     static let pruefungBonus = 20
 
@@ -44,7 +46,8 @@ enum Spielregeln {
                          stadium: Lebensstadium = .erwachsen,
                          sterne: Int? = nil,
                          fotoSterne: Int? = nil,
-                         revierBonus: (anteil: Double, grund: String?) = (0, nil)) -> Ergebnis {
+                         revierBonus: (anteil: Double, grund: String?) = (0, nil),
+                         neueVariante: String? = nil) -> Ergebnis {
         if haustier {
             return Ergebnis(ep: 0, gruende: ["Haus- oder Zootier: gespeichert, aber ohne EP"])
         }
@@ -86,6 +89,10 @@ enum Spielregeln {
             let bonus = Int((Double(ep) * revierBonus.anteil).rounded())
             ep += bonus
             gruende.append("\(grund) im Revier: +\(bonus) EP")
+        }
+        if let v = neueVariante {
+            ep += variantenBonus
+            gruende.append("Neue Variante (\(v)): +\(variantenBonus) EP")
         }
         if let st = fotoSterne, st >= 2 {
             let anteil = st == 3 ? 0.25 : 0.10
