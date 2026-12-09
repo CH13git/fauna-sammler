@@ -47,7 +47,8 @@ enum Spielregeln {
                          sterne: Int? = nil,
                          fotoSterne: Int? = nil,
                          revierBonus: (anteil: Double, grund: String?) = (0, nil),
-                         neueVariante: String? = nil) -> Ergebnis {
+                         neueVariante: String? = nil,
+                         stammgast: (ep: Int, name: String)? = nil) -> Ergebnis {
         if haustier {
             return Ergebnis(ep: 0, gruende: ["Haus- oder Zootier: gespeichert, aber ohne EP"])
         }
@@ -93,6 +94,10 @@ enum Spielregeln {
         if let v = neueVariante {
             ep += variantenBonus
             gruende.append("Neue Variante (\(v)): +\(variantenBonus) EP")
+        }
+        if let stammgast {
+            ep += stammgast.ep
+            gruende.append("Stammgast \(stammgast.name) wiedergefunden: +\(stammgast.ep) EP")
         }
         if let st = fotoSterne, st >= 2 {
             let anteil = st == 3 ? 0.25 : 0.10

@@ -17,7 +17,7 @@ struct LagerView: View {
 
     private enum Reiseziel: String, Identifiable {
         case sichtungen, profil, saisons, ziele, werkstatt, expeditionen, revier, avatar, training, begleiter,
-             kalender, erhebung
+             kalender, erhebung, einzeltiere
         var id: String { rawValue }
     }
 
@@ -66,6 +66,7 @@ struct LagerView: View {
                 case .begleiter: BegleiterView()
                 case .kalender: NaturkalenderView()
                 case .erhebung: ErhebungView()
+                case .einzeltiere: IndividuenView()
                 }
             }
             .onAppear {
@@ -322,15 +323,18 @@ struct LagerView: View {
                 weg("Mein Begleiter", "pawprint.circle.fill", Color(red: 0.76, green: 0.42, blue: 0.30)) { ziel = .begleiter }
             }
             HStack(spacing: 10) {
+                weg("Einzeltiere", "pawprint.fill", Color(red: 0.52, green: 0.44, blue: 0.70)) { ziel = .einzeltiere }
+                weg("Saisons", "calendar", Color(red: 0.36, green: 0.68, blue: 0.52)) { ziel = .saisons }
+            }
+            HStack(spacing: 10) {
                 weg("Ziele", "target", Color(red: 0.90, green: 0.52, blue: 0.26)) { ziel = .ziele }
                 weg("Werkstatt", "wrench.and.screwdriver.fill", Color(red: 0.30, green: 0.70, blue: 0.60)) { ziel = .werkstatt }
             }
             HStack(spacing: 10) {
                 weg("Mein Forscher", "person.crop.square.fill", Color(red: 0.42, green: 0.56, blue: 0.86)) { ziel = .avatar }
-                weg("Saisons", "calendar", Color(red: 0.36, green: 0.68, blue: 0.52)) { ziel = .saisons }
+                weg("Meine Sichtungen", "list.bullet.rectangle", Color(red: 0.44, green: 0.46, blue: 0.80)) { ziel = .sichtungen }
             }
             HStack(spacing: 10) {
-                weg("Meine Sichtungen", "list.bullet.rectangle", Color(red: 0.44, green: 0.46, blue: 0.80)) { ziel = .sichtungen }
                 weg("Profil", "person.crop.circle", Color(red: 0.62, green: 0.40, blue: 0.78)) { ziel = .profil }
             }
         }

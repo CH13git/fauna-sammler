@@ -12,6 +12,7 @@ struct NeueSichtungView: View {
     @Query private var spielerAlle: [Spieler]
     @Query private var bauten: [Revierbau]
     @Query private var laeufe: [Erhebungslauf]
+    @Query private var individuen: [Individuum]
 
     @State private var kameraOffen = false
     @State private var mediathekAuswahl: PhotosPickerItem?
@@ -34,6 +35,10 @@ struct NeueSichtungView: View {
     @State private var anzahl = 1
     @State private var stadium: Lebensstadium = .erwachsen
     @State private var geschlecht = "unbekannt"
+    /// Kennung des gewählten Einzeltiers, "neu" für ein neues, leer für keines.
+    @State private var einzeltier = ""
+    @State private var tierName = ""
+    @State private var tierMerkmal = ""
     @State private var notiz = ""
     @State private var lebensraum = ""
     @State private var verhalten = ""
@@ -72,7 +77,8 @@ struct NeueSichtungView: View {
                                     stadium: stadium, sterne: katalogEintrag(taxon)?.sterne,
                                     fotoSterne: fotoBewertung?.sterne,
                                     revierBonus: revierBonus,
-                                    neueVariante: neueVariante)
+                                    neueVariante: neueVariante,
+                                    stammgast: stammgast)
     }
 
     /// Varianten, die man bei dieser Art überhaupt angeben kann.
@@ -101,6 +107,25 @@ struct NeueSichtungView: View {
         return hat.contains(v.id) ? nil : v.name
     }
 
+    /// Bei dieser Art kann man Einzeltiere unterscheiden.
+    private var einzeltierMoeglich: Bool {
+        guard let t = taxon, t.rang == .art else { return false }
+        return Einzeltier.moeglich(t.wissenschaftlich)
+    }
+
+    /// Schon bekannte Einzeltiere dieser Art.
+    private var bekannteTiere: [Individuum] {
+        guard let t = taxon else { return [] }
+        return Einzeltier.bekannte(individuen, art: t.wissenschaftlich)
+    }
+
+    /// Wiedersehen mit einem bekannten Einzeltier: EP-Bonus und Name für die Begründung.
+    private var stammgast: (ep: Int, name: String)? {
+        guard !haustier, !einzeltier.isEmpty, einzeltier != "neu",
+              let tier = individuen.first(where: { $0.kennung == einzeltier }) else { return nil }
+        return (tier.stammgastEP, tier.name)
+    }
+
     private var revierBonus: (anteil: Double, grund: String?) {
         Revierausbau.bonus(taxon: taxon, ort: ort, haustier: haustier, bauten: bauten)
     }
@@ -115,6 +140,7 @@ struct NeueSichtungView: View {
                     eigeneEingabeBereich
                     fotoBewertungBereich
                     fundBereich
+                    einzeltierBereich
                     notizbuchBereich
                     if let v = vorschau {
                         Section("Erfahrungspunkte") {
@@ -294,6 +320,31 @@ struct NeueSichtungView: View {
         }
     }
 
+    @ViewBuilder private var einzeltierBereich: some View {
+        if einzeltierMoeglich, let t = taxon {
+            Section {
+                Picker("Einzeltier", selection: $einzeltier) {
+                    Text("Nicht zugeordnet").tag("")
+                    ForEach(bekannteTiere) { tier in
+                        Text("\(tier.name) (\(tier.treffer)× gesehen)").tag(tier.kennung)
+                    }
+                    Text("Neues Einzeltier").tag("neu")
+                }
+                if einzeltier == "neu" {
+                    TextField("Name, z. B. Narbe oder Dreibein", text: $tierName)
+                    TextField("Erkennungsmerkmal", text: $tierMerkmal, axis: .vertical)
+                } else if let g = stammgast {
+                    Label("Wiedersehen mit \(g.name): +\(g.ep) EP", systemImage: "star.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Einzeltier")
+            } footer: {
+                Text(Einzeltier.hinweis(t.wissenschaftlich) ?? "")
+            }
+        }
+    }
+
     private var fundBereich: some View {
         Section("Fund") {
             Stepper("Anzahl: \(anzahl)", value: $anzahl, in: 1...999)
@@ -417,6 +468,23 @@ struct NeueSichtungView: View {
                          occurrenceID: "urn:uuid:" + id)
         s.lifeStage = stadium.rawValue
         s.sex = geschlecht == "unbekannt" ? nil : geschlecht
+        // Einzeltier anlegen oder wiedersehen.
+        if einzeltierMoeglich {
+            if einzeltier == "neu" {
+                let name = tierName.trimmingCharacters(in: .whitespaces)
+                let tier = Individuum(art: taxon.wissenschaftlich,
+                                      deutsch: taxon.deutsch,
+                                      name: name.isEmpty ? "Unbenannt" : name,
+                                      merkmal: tierMerkmal.trimmingCharacters(in: .whitespaces),
+                                      kachel: ort.map { Kachel($0.coordinate).kennung })
+                kontext.insert(tier)
+                s.organismID = tier.kennung
+            } else if let tier = individuen.first(where: { $0.kennung == einzeltier }) {
+                tier.treffer += 1
+                tier.letzte = zeit
+                s.organismID = tier.kennung
+            }
+        }
         // Läuft gerade eine Erhebung, gehört dieser Fund dazu.
         if let lauf = Erhebungslauf.laufend(laeufe) {
             s.eventID = lauf.kennung

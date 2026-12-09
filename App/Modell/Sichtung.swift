@@ -45,6 +45,8 @@ final class Sichtung {
     var samplingProtocol: String? = nil
     /// Kennung des Erhebungsdurchgangs (Darwin Core `eventID`), siehe `Erhebungslauf`.
     var eventID: String? = nil
+    /// Kennung des Einzeltiers (Darwin Core `organismID`), siehe `Individuum`.
+    var organismID: String? = nil
     /// Kennung eines Sondermoments (siehe `Sondermoment`), falls einer gezogen wurde.
     var sondermoment: String?
     var erfahrungspunkte: Int
@@ -96,6 +98,7 @@ final class Sichtung {
         self.fotoSterne = nil
         self.samplingProtocol = nil
         self.eventID = nil
+        self.organismID = nil
         self.sondermoment = nil
         self.erfahrungspunkte = erfahrungspunkte
         self.ausAppKamera = ausAppKamera
@@ -142,6 +145,7 @@ final class Sichtung {
             ("eventRemarks", eventRemarks ?? ""),
             ("eventID", eventID ?? ""),
             ("samplingProtocol", samplingProtocol ?? ""),
+            ("organismID", organismID ?? ""),
         ]
     }
 }

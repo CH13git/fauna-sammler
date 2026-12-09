@@ -15,7 +15,7 @@ struct SammelheftView: View {
     @State private var steckbrief: ArtEintrag?
 
     enum Heftmodus: String, CaseIterable, Identifiable {
-        case gruppen, themen, serien, varianten, meine, begegnungen
+        case gruppen, themen, serien, varianten, netz, meine, begegnungen
         var id: String { rawValue }
         var name: String {
             switch self {
@@ -23,6 +23,7 @@ struct SammelheftView: View {
             case .themen: return "Themen"
             case .serien: return "Serien"
             case .varianten: return "Varianten"
+            case .netz: return "Nahrungsnetz"
             case .meine: return "Meine Funde"
             case .begegnungen: return "Begegnungen"
             }
@@ -33,6 +34,7 @@ struct SammelheftView: View {
             case .themen: return "books.vertical.fill"
             case .serien: return "sparkles"
             case .varianten: return "arrow.triangle.branch"
+            case .netz: return "point.3.connected.trianglepath.dotted"
             case .meine: return "folder.fill"
             case .begegnungen: return "bolt.shield.fill"
             }
@@ -40,6 +42,13 @@ struct SammelheftView: View {
     }
 
     private var katalog: [ArtEintrag] { ArtenKatalog.geteilt.eintraege }
+
+    /// Alle eigenen Funde als Lexikoneinträge, für das Nahrungsnetz.
+    private var eigeneEintraege: [ArtEintrag] {
+        let katalog = ArtenKatalog.geteilt
+        return Set(sichtungen.filter { !$0.istHaustierOderZoo }.map(\.scientificName))
+            .compactMap { katalog.eintrag(fuer: $0) }
+    }
 
     /// Karten, die man im Kampf gewonnen hat (siehe `Spieler.begegnungen`).
     private var begegnungen: [String] { spielerAlle.first?.begegnungen ?? [] }
@@ -101,7 +110,7 @@ struct SammelheftView: View {
         case .begegnungen:
             let liste = begegnungen
             basis = katalog.filter { liste.contains($0.art) }
-        case .serien, .varianten:
+        case .serien, .varianten, .netz:
             basis = []
         }
         let suchbegriff = suche.trimmingCharacters(in: .whitespaces).lowercased()
@@ -128,6 +137,8 @@ struct SammelheftView: View {
                         serienSeite(zahlen)
                     } else if modus == .varianten {
                         variantenSeite(zahlen)
+                    } else if modus == .netz {
+                        NetzSeite(eigene: eigeneEintraege)
                     } else {
                         kartenSeite(zahlen: zahlen, bilder: bilder, liste: liste, gefunden: gefunden)
                     }
@@ -164,6 +175,7 @@ struct SammelheftView: View {
         case .begegnungen: return Color(red: 0.85, green: 0.47, blue: 0.22)
         case .serien: return Color(red: 0.88, green: 0.68, blue: 0.20)
         case .varianten: return Color(red: 0.26, green: 0.66, blue: 0.56)
+        case .netz: return Color(red: 0.72, green: 0.40, blue: 0.34)
         }
     }
 
@@ -193,6 +205,7 @@ struct SammelheftView: View {
         case .themen: return Color(red: 0.62, green: 0.44, blue: 0.80)
         case .serien: return Color(red: 0.88, green: 0.68, blue: 0.20)
         case .varianten: return Color(red: 0.26, green: 0.66, blue: 0.56)
+        case .netz: return Color(red: 0.72, green: 0.40, blue: 0.34)
         case .meine: return Color(red: 0.36, green: 0.72, blue: 0.46)
         case .begegnungen: return Color(red: 0.85, green: 0.47, blue: 0.22)
         }
@@ -201,7 +214,7 @@ struct SammelheftView: View {
     private var seitenReiter: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                if modus == .meine || modus == .begegnungen || modus == .serien || modus == .varianten {
+                if modus != .gruppen && modus != .themen {
                     EmptyView()
                 } else if modus == .themen {
                     ForEach(Sammelthema.alle) { t in
@@ -247,6 +260,7 @@ struct SammelheftView: View {
         case .begegnungen: return "Begegnungen"
         case .serien: return "Serien"
         case .varianten: return "Varianten"
+        case .netz: return "Nahrungsnetz"
         }
     }
 

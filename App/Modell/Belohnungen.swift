@@ -81,6 +81,24 @@ enum Belohnungen {
             }
         }
 
+        // Nahrungsnetz: die erste Kette aus zwei und aus drei Ebenen.
+        let eigeneArten = Set(sichtungen.filter { !$0.istHaustierOderZoo }.map(\.scientificName))
+        let eigene = eigeneArten.compactMap { ArtenKatalog.geteilt.eintrag(fuer: $0) }
+        let laenge = Nahrungsnetz.laengsteKette(eigene)
+        if laenge >= 2 {
+            for l in 2...max(2, laenge) where l <= 3 {
+                let kennung = Nahrungsnetz.bonusKennung(laenge: l)
+                guard !vorhanden.contains(kennung) else { continue }
+                let ep = Nahrungsnetz.bonusEP(laenge: l)
+                let text = "Nahrungskette über \(l) Ebenen geschlossen"
+                kontext.insert(Bonus(kennung: kennung, grund: text, ep: ep))
+                neu.append(Vergabe(text: text, ep: ep, symbol: "point.3.connected.trianglepath.dotted",
+                                   wildmark: wildmark(fuer: ep)))
+                spieler?.marken += wildmark(fuer: ep)
+                spieler?.merke(text)
+            }
+        }
+
         // Naturkalender: ein Ereignis im laufenden Fenster erledigt, einmal pro Jahr.
         for ereignis in Naturereignis.alle where ereignis.laeuft() && ereignis.erledigt(sichtungen) {
             let kennung = Naturereignis.bonusKennung(ereignis, jahr: jahr)
